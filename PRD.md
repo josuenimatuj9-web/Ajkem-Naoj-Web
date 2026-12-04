@@ -10,7 +10,7 @@ En 4 semanas (≈20 horas) se entrega un sistema web con inicio de sesión por r
 |-|-|
 |Organización|Colectivo Ajkem Na'oj, 7a. Avenida 2-63, Colonia El Tesoro, Zona 2, Mixco|
 |Responsable técnico|Comisión de infraestructura (autor de este PRD)|
-|Usuarios|\~20 integrantes, 2 coordinadores-administradores que rotan|
+|Usuarios|14 integrantes (puede crecer), 2 coordinadores-administradores que rotan|
 |Plazo|4 sprints de 1 semana, 5 h por semana|
 |Forma de trabajo|Claude Code desde la terminal (CLI), un sprint a la vez|
 |Estado|Borrador para revisión de la coordinación y Finanzas|
@@ -230,7 +230,7 @@ El Sprint 3 no se da por cerrado hasta que el sistema, con los datos de julio ca
 |-|-|-|-|
 |S1-01|1|Instalar Git y Claude Code, crear repositorio con `PRD.md`, `BACKLOG.md` y `CLAUDE.md`|—|
 |S1-02|1|Crear el proyecto FastAPI y las tablas con migraciones|—|
-|S1-03|1|Cargar los 19 integrantes y las 4 comisiones|—|
+|S1-03|1|Cargar los 14 integrantes y las 4 comisiones|—|
 |S1-04|1|Login, roles y menú según comisión|HU-01|
 |S2-01|2|Pantalla del mes: lista de integrantes con huéspedes y total|HU-04|
 |S2-02|2|Recibido y comprobado con método, boleta y quién validó|HU-05|

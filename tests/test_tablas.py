@@ -133,9 +133,8 @@ def test_fecha_de_membresia_se_guarda(sesion):
     from app.modelos import Comision, Membresia
 
     integrante = crear_integrante(sesion)
-    comision = Comision(nombre="Finanzas")
-    sesion.add(comision)
-    sesion.flush()
+    # Las comisiones ya vienen cargadas por la migración
+    comision = sesion.scalars(select(Comision).where(Comision.nombre == "Finanzas")).one()
     sesion.add(Membresia(integrante_id=integrante.id, comision_id=comision.id, desde=date(2026, 1, 1)))
     sesion.commit()
     assert integrante.membresias[0].comision.nombre == "Finanzas"
