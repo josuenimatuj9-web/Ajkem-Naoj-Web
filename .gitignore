@@ -1,0 +1,37 @@
+# Entorno virtual y cachés de Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secretos y configuración local
+.env
+.env.*
+!.env.ejemplo
+
+# Base de datos y respaldos (contienen datos personales y contabilidad)
+*.db
+*.sqlite
+*.sqlite3
+respaldos/
+
+# Datos personales de integrantes: solo se suben los archivos de ejemplo
+datos/*
+!datos/*.ejemplo.csv
+
+# PDFs generados por el sistema (recibos y cuadres)
+generados/
+*.pdf
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Configuración local de Claude Code
+.claude/settings.local.json
