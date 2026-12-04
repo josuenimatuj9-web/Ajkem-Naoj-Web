@@ -3,7 +3,7 @@
 | ID | Sprint | Tarea | Historias | Estado |
 |--------|--------|-------|-----------|--------|
 | S1-01 | 1 | Instalar Git y Claude Code, crear repositorio con PRD.md, BACKLOG.md y CLAUDE.md | — | Hecho |
-| S1-02 | 1 | Crear el proyecto FastAPI y las tablas con migraciones | — | Pendiente |
+| S1-02 | 1 | Crear el proyecto FastAPI y las tablas con migraciones | — | Hecho |
 | S1-03 | 1 | Cargar los 19 integrantes y las 4 comisiones | — | Pendiente |
 | S1-04 | 1 | Login, roles y menú según comisión | HU-01 | Pendiente |
 | S2-01 | 2 | Pantalla del mes: lista de integrantes con huéspedes y total | HU-04 | Pendiente |

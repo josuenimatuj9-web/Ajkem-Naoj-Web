@@ -1,0 +1,144 @@
+"""Tablas de Finanzas: pagos, huéspedes, recibos, depósitos, egresos y cierres."""
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+from app.modelos.nucleo import Integrante
+from app.modelos.tipos import Mes, Monto, ahora
+
+
+class Pago(Base):
+    """Cada cobro de cuota, pago atrasado o mora de un integrante."""
+
+    __tablename__ = "pagos"
+    __table_args__ = (
+        # Un pago por integrante, mes, mes al que corresponde y concepto.
+        # Se incluye mes_corresponde para poder registrar en un mismo mes
+        # dos pagos atrasados de meses distintos.
+        UniqueConstraint("integrante_id", "mes", "mes_corresponde", "concepto"),
+        CheckConstraint("concepto IN ('cuota', 'atrasado', 'mora')", name="concepto_valido"),
+        CheckConstraint(
+            "estado IN ('pendiente', 'recibido', 'comprobado')", name="estado_valido"
+        ),
+        CheckConstraint(
+            "metodo IS NULL OR metodo IN ('deposito', 'efectivo')", name="metodo_valido"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    integrante_id: Mapped[int] = mapped_column(ForeignKey("integrantes.id"))
+    mes: Mapped[Mes]  # mes en que entra el dinero
+    mes_corresponde: Mapped[Mes]  # mes al que corresponde (igual a mes si es al día)
+    concepto: Mapped[str] = mapped_column(String(20))
+    monto_esperado: Mapped[Monto]
+    monto_pagado: Mapped[Monto] = mapped_column(default=Decimal("0.00"))
+    metodo: Mapped[str | None] = mapped_column(String(20))
+    boleta: Mapped[str | None] = mapped_column(String(50))
+    estado: Mapped[str] = mapped_column(String(20), default="pendiente")
+    validado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    fecha_validacion: Mapped[datetime | None]
+
+    integrante: Mapped[Integrante] = relationship(foreign_keys=[integrante_id])
+    validado_por: Mapped[Integrante | None] = relationship(foreign_keys=[validado_por_id])
+    recibos: Mapped[list["Recibo"]] = relationship(back_populates="pago")
+
+
+class Huesped(Base):
+    """Registro mensual de visitas. El anfitrión es opcional."""
+
+    __tablename__ = "huespedes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mes: Mapped[Mes]
+    anfitrion_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    nombre_huesped: Mapped[str] = mapped_column(String(120))
+    noches: Mapped[int | None]
+    monto: Mapped[Monto]
+    pagado: Mapped[bool] = mapped_column(default=False)
+
+    anfitrion: Mapped[Integrante | None] = relationship()
+
+
+class Recibo(Base):
+    """Recibo emitido. Nunca se borra: si tiene error se anula y se emite otro."""
+
+    __tablename__ = "recibos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pago_id: Mapped[int] = mapped_column(ForeignKey("pagos.id"))
+    numero: Mapped[int] = mapped_column(unique=True)  # correlativo, nunca se reutiliza
+    fecha: Mapped[datetime] = mapped_column(default=ahora)
+    codigo_verificacion: Mapped[str] = mapped_column(String(32), unique=True)
+    anulado: Mapped[bool] = mapped_column(default=False)
+    motivo_anulacion: Mapped[str | None] = mapped_column(Text)
+    enviado_whatsapp: Mapped[bool] = mapped_column(default=False)
+    fecha_envio: Mapped[datetime | None]
+
+    pago: Mapped[Pago] = relationship(back_populates="recibos")
+
+
+class Deposito(Base):
+    """Depósitos de ingreso y de llaves, para saber cuánto devolver al salir."""
+
+    __tablename__ = "depositos"
+    __table_args__ = (
+        CheckConstraint("concepto IN ('ingreso', 'llaves')", name="concepto_valido"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    integrante_id: Mapped[int] = mapped_column(ForeignKey("integrantes.id"))
+    concepto: Mapped[str] = mapped_column(String(20))
+    monto: Mapped[Monto]
+    fecha: Mapped[date]
+    devuelto: Mapped[bool] = mapped_column(default=False)
+    fecha_devolucion: Mapped[date | None]
+
+    integrante: Mapped[Integrante] = relationship()
+
+
+class Egreso(Base):
+    """Gastos del mes por categoría."""
+
+    __tablename__ = "egresos"
+    __table_args__ = (
+        CheckConstraint(
+            "categoria IN ('servicios', 'infraestructura', 'proyectos', 'devolucion_deposito')",
+            name="categoria_valida",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mes: Mapped[Mes]
+    categoria: Mapped[str] = mapped_column(String(30))
+    concepto: Mapped[str] = mapped_column(String(200))
+    monto: Mapped[Monto]
+    fecha: Mapped[date]
+    comprobante: Mapped[str | None] = mapped_column(String(255))  # ruta del archivo, opcional
+    registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+
+    registrado_por: Mapped[Integrante | None] = relationship()
+
+
+class CierreMes(Base):
+    """Cuadre mensual congelado. Un mes con cierre no acepta cambios."""
+
+    __tablename__ = "cierres_mes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mes: Mapped[Mes] = mapped_column(unique=True)
+    saldo_anterior: Mapped[Monto]
+    ingresos: Mapped[Monto]
+    egresos: Mapped[Monto]
+    saldo: Mapped[Monto]
+    bancos: Mapped[Monto]
+    efectivo: Mapped[Monto]
+    nota: Mapped[str | None] = mapped_column(Text)
+    cerrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    fecha_cierre: Mapped[datetime] = mapped_column(default=ahora)
+    pdf_ruta: Mapped[str | None] = mapped_column(String(255))
+
+    cerrado_por: Mapped[Integrante | None] = relationship()
