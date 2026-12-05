@@ -106,6 +106,7 @@ El cuadre sí es viable en la web: todas sus cifras salen de pagos y egresos ya 
 ### Pagos y recibos
 
 1. La cuota mensual vigente es Q200 (Norma 4). Solo un coordinador la cambia, con fecha de inicio; los meses anteriores conservan su valor.
+   * La cuota es ajustable por integrante y mes, con motivo obligatorio (permiso especial de Finanzas para pagar la mitad, o ingreso a mitad de mes: Q100). Solo mientras el pago está pendiente y queda en la bitácora.
 2. Hay **un pago por integrante y mes**. Se permite pago parcial (en julio, Claudia pagó Q100) y el sistema muestra el saldo pendiente.
 3. Un pago sigue el orden: pendiente → recibido → comprobado. Solo al comprobar se emite el recibo.
 4. El número de recibo es correlativo, único y nunca se reutiliza. Un recibo con error se **anula** (queda registrado) y se emite otro; no se borra.
@@ -118,7 +119,7 @@ El cuadre sí es viable en la web: todas sus cifras salen de pagos y egresos ya 
 ### Huéspedes
 
 1. Cada huésped se registra con el integrante anfitrión, su nombre, fechas o noches y monto. Varía cada mes.
-2. Tarifa usada en la práctica: Q30 por huésped. El reglamento (Norma 7b) dice Q20 por día y la cuota mensual si se quedan 10 días o más; ver pregunta abierta en la sección 9.
+2. Tarifa de huéspedes (vigente desde julio 2026): Q30 por noche, o Q350 por mes completo (en julio, Salomón pagó Q350). El monto no se escribe a mano: sale de las noches o del mes completo.
 3. Un huésped puede pagar directamente sin anfitrión integrante (en julio, Salomón pagó Q350).
 4. Máximo habitual: 6 huéspedes a la vez (Norma 7d); el sistema avisa si se supera, no lo impide.
 
@@ -208,7 +209,7 @@ Tecnología propuesta, elegida para alguien que sabe Python y clases:
 
 Preguntas para la coordinación y Finanzas:
 
-* \[ ] Tarifa de huéspedes: ¿se oficializa Q30 por huésped (práctica actual) o se aplica Q20 por día del reglamento?
+* \[x] Tarifa de huéspedes: ¿se oficializa Q30 por huésped (práctica actual) o se aplica Q20 por día del reglamento?
 Respuesta: Son 30 por noche. ¿Qué cuenta como "un huésped": por noche o por visita? Respuesta: Es por noche.
 * \[ ] Mora: ¿siempre es Q50? Respuesta: SI. ¿Desde qué día del mes un pago se considera atrasado y quién decide perdonarla? Respuesta: Al comienzo de cada mes, el coordinador la perdona.
 * \[ ] Depósito de ingreso: ¿cuánto es (en julio se devolvieron Q100 y Q200) y cuánto el de llaves (Q30)? Respuesta: Finanzas aprueba que se devuelva 100 si ya pasaron 10 días del siguiente mes que no se ha pagado pero se retira tarde el huésped. Son 200 si se retira antes de acabar el mes o si solo han pasado 9 días.
@@ -239,7 +240,7 @@ El Sprint 3 no se da por cerrado hasta que el sistema, con los datos de julio ca
 |S3-01|3|Registro de egresos por categoría y depósitos|HU-08|
 |S3-02|3|Pagos atrasados con y sin mora|HU-12|
 |S3-03|3|Cuadre automático, conciliación, cierre y PDF; prueba con julio|HU-09, HU-10|
-|S4-01|4|Panel de coordinación: usuarios, comisiones, relevo y tarifas|HU-02, HU-03, HU-11|
+|S4-01|4|Panel de coordinación: usuarios, comisiones, relevo, tarifas y bitácora|HU-02, HU-03, HU-11|
 |S4-02|4|Tablero de Proyectos y páginas básicas de las otras comisiones|HU-13, HU-14|
 |S4-03|4|Publicar en línea con HTTPS y respaldo diario|—|
 |S4-04|4|Manual de coordinadores y README técnico|—|

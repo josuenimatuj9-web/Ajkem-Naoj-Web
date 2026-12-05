@@ -22,6 +22,9 @@ COMISIONES = [
 ]
 NOMBRE_POR_DIRECCION = {direccion: nombre for nombre, direccion in COMISIONES}
 
+# Comisiones que ya tienen su propia pantalla (las demás usan /comision/...)
+PANTALLA_PROPIA = {"Finanzas": "/finanzas"}
+
 # Comisión que ve cualquier integrante activo
 COMISION_DE_TODOS = "Proyectos"
 
@@ -45,7 +48,7 @@ class Acceso:
     def menu(self) -> list[tuple[str, str]]:
         """Opciones del menú: (texto, dirección)."""
         opciones = [
-            (nombre, f"/comision/{direccion}")
+            (nombre, PANTALLA_PROPIA.get(nombre, f"/comision/{direccion}"))
             for nombre, direccion in COMISIONES
             if nombre in self.comisiones_visibles
         ]

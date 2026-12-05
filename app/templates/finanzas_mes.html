@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+
+{% block titulo %}Finanzas · {{ titulo_mes }} · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}
+<style>
+  .navegar-mes { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .navegar-mes h2 { margin: 0.25rem 0; text-transform: capitalize; }
+  .resumen {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.5rem;
+    margin: 1rem 0;
+  }
+  .resumen div, .tarjeta-integrante, .seccion {
+    background: #fff;
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    padding: 0.75rem;
+  }
+  .resumen span { display: block; color: var(--suave); font-size: 0.85rem; }
+  .resumen strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+  .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.75rem; }
+  .tarjeta-integrante h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+  .linea { display: flex; justify-content: space-between; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+  .linea.total { border-top: 1px solid var(--borde); margin-top: 0.35rem; padding-top: 0.35rem; font-weight: 700; }
+  .estado { font-size: 0.8rem; padding: 0.05rem 0.5rem; border-radius: 999px; background: #eceae3; }
+  .nota { font-size: 0.85rem; color: var(--suave); margin: 0.15rem 0; }
+  ul.huespedes { list-style: none; padding: 0; margin: 0.25rem 0; font-size: 0.9rem; }
+  ul.huespedes li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; }
+  .anulado { text-decoration: line-through; color: var(--suave); }
+  details { margin-top: 0.4rem; }
+  summary { cursor: pointer; color: var(--acento); font-weight: 600; }
+  details form { margin-top: 0.4rem; }
+  details label { font-weight: 400; margin-top: 0.4rem; }
+  details input[type=text], details input[type=number] {
+    width: 100%; padding: 0.5rem; font-size: 1rem; border: 1px solid var(--borde); border-radius: 4px;
+  }
+  .en-linea { display: flex; align-items: center; gap: 0.4rem; }
+  .en-linea label { margin: 0; }
+  button.secundario { background: #fff; color: var(--acento); border: 1px solid var(--acento); }
+  .mensaje { padding: 0.6rem 0.8rem; border-radius: 6px; background: #fff; border: 1px solid var(--borde); }
+</style>
+{% endblock %}
+
+{% macro form_huesped(mes, anfitrion_id) %}
+  <form method="post" action="/finanzas/mes/{{ mes }}/huespedes"
+        hx-post="/finanzas/mes/{{ mes }}/huespedes" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+    {% if anfitrion_id %}<input type="hidden" name="anfitrion_id" value="{{ anfitrion_id }}">{% endif %}
+    <label>Nombre del huésped
+      <input type="text" name="nombre" required maxlength="120">
+    </label>
+    <label>Noches (Q30 cada una)
+      <input type="number" name="noches" min="1" max="31" inputmode="numeric">
+    </label>
+    <div class="en-linea">
+      <input type="checkbox" name="mes_completo" value="true" id="mc-{{ anfitrion_id or 'directo' }}">
+      <label for="mc-{{ anfitrion_id or 'directo' }}">Mes completo (Q350)</label>
+    </div>
+    <button type="submit">Agregar huésped</button>
+  </form>
+{% endmacro %}
+
+{% macro lista_huespedes(huespedes, cerrado) %}
+  {% if huespedes %}
+  <ul class="huespedes">
+    {% for h in huespedes %}
+      <li>
+        <span class="{{ 'anulado' if h.anulado }}">
+          {{ h.nombre_huesped }} · {{ "mes completo" if h.noches is none else h.noches ~ " noche(s)" }}
+          {% if h.anulado %}<br><small>Anulado: {{ h.motivo_anulacion }}</small>{% endif %}
+        </span>
+        <span class="{{ 'anulado' if h.anulado }}">{{ h.monto | quetzales }}</span>
+      </li>
+      {% if not h.anulado and not cerrado %}
+        <li>
+          <details>
+            <summary>Anular a {{ h.nombre_huesped }}</summary>
+            <form method="post" action="/finanzas/huespedes/{{ h.id }}/anular"
+                  hx-post="/finanzas/huespedes/{{ h.id }}/anular" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+              <label>Motivo
+                <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: se registró dos veces">
+              </label>
+              <button type="submit" class="secundario">Anular</button>
+            </form>
+          </details>
+        </li>
+      {% endif %}
+    {% endfor %}
+  </ul>
+  {% endif %}
+{% endmacro %}
+
+{% block contenido %}
+<div id="mes">
+  <div class="navegar-mes">
+    <a href="/finanzas/mes/{{ mes_anterior }}" aria-label="Mes anterior">← Anterior</a>
+    <h2>{{ titulo_mes }}</h2>
+    <a href="/finanzas/mes/{{ mes_siguiente }}" aria-label="Mes siguiente">Siguiente →</a>
+  </div>
+
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+  {% if resumen.cerrado %}<p class="mensaje">Este mes está cerrado: solo se puede consultar.</p>{% endif %}
+
+  {% if not resumen.abierto %}
+    <div class="seccion">
+      <p>Este mes todavía no está abierto.</p>
+      {% if resumen.cuota_vigente is none %}
+        <p class="error">No hay tarifa de cuota para este mes.</p>
+      {% elif not resumen.cerrado %}
+        <p class="suave">Al abrirlo se agrega la cuota de {{ resumen.cuota_vigente | quetzales }} a cada integrante activo.</p>
+        <form method="post" action="/finanzas/mes/{{ resumen.mes }}/abrir"
+              hx-post="/finanzas/mes/{{ resumen.mes }}/abrir" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+          <button type="submit">Abrir el mes</button>
+        </form>
+      {% endif %}
+    </div>
+  {% else %}
+    <div class="resumen">
+      <div><span>Cuotas</span><strong>{{ resumen.total_cuotas | quetzales }}</strong></div>
+      <div><span>Huéspedes</span><strong>{{ resumen.total_huespedes | quetzales }}</strong></div>
+      <div><span>Total del mes</span><strong>{{ resumen.total | quetzales }}</strong></div>
+      <div><span>Integrantes</span><strong>{{ resumen.filas | length }}</strong></div>
+    </div>
+
+    {% if resumen.activos_sin_pago and not resumen.cerrado %}
+      <form class="mensaje" method="post" action="/finanzas/mes/{{ resumen.mes }}/abrir"
+            hx-post="/finanzas/mes/{{ resumen.mes }}/abrir" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+        Hay {{ resumen.activos_sin_pago }} integrante(s) activo(s) sin cuota este mes.
+        <button type="submit" class="secundario">Agregar sus cuotas</button>
+      </form>
+    {% endif %}
+
+    <div class="lista">
+      {% for fila in resumen.filas %}
+        <article class="tarjeta-integrante">
+          <h3>{{ fila.integrante.nombre }}</h3>
+          <div class="linea">
+            <span>Cuota</span>
+            <span>{{ fila.pago.monto_esperado | quetzales }}</span>
+          </div>
+          {% if fila.pago.nota %}<p class="nota">Cuota distinta: {{ fila.pago.nota }}</p>{% endif %}
+          <div class="linea">
+            <span>Huéspedes{% if fila.noches %} ({{ fila.noches }} noche(s)){% endif %}</span>
+            <span>{{ fila.total_huespedes | quetzales }}</span>
+          </div>
+          {{ lista_huespedes(fila.huespedes, resumen.cerrado) }}
+          <div class="linea total">
+            <span>Total</span>
+            <span>{{ fila.total | quetzales }}</span>
+          </div>
+          <p class="nota">Estado: <span class="estado">{{ fila.pago.estado }}</span></p>
+
+          {% if not resumen.cerrado %}
+            <details>
+              <summary>Agregar huésped</summary>
+              {{ form_huesped(resumen.mes, fila.integrante.id) }}
+            </details>
+            {% if fila.pago.estado == "pendiente" %}
+              <details>
+                <summary>Cambiar cuota</summary>
+                <form method="post" action="/finanzas/pagos/{{ fila.pago.id }}/cuota"
+                      hx-post="/finanzas/pagos/{{ fila.pago.id }}/cuota" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+                  <label>Monto de la cuota este mes (Q)
+                    <input type="text" name="monto" required inputmode="decimal" value="{{ fila.pago.monto_esperado }}">
+                  </label>
+                  <label>Motivo
+                    <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: entró a mitad de mes">
+                  </label>
+                  <button type="submit">Guardar cuota</button>
+                </form>
+              </details>
+            {% endif %}
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+
+    <section class="seccion" style="margin-top: 1rem">
+      <h3>Huéspedes sin anfitrión</h3>
+      <p class="suave">Huéspedes que pagan directamente, sin un integrante anfitrión.</p>
+      {{ lista_huespedes(resumen.sin_anfitrion, resumen.cerrado) }}
+      <div class="linea total">
+        <span>Total</span>
+        <span>{{ resumen.total_sin_anfitrion | quetzales }}</span>
+      </div>
+      {% if not resumen.cerrado %}
+        <details>
+          <summary>Agregar huésped sin anfitrión</summary>
+          {{ form_huesped(resumen.mes, none) }}
+        </details>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

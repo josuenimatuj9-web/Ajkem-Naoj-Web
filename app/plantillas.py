@@ -1,5 +1,6 @@
 """Plantillas Jinja2 compartidas por todas las páginas."""
 
+from decimal import Decimal
 from pathlib import Path
 
 from fastapi import Request
@@ -10,6 +11,16 @@ from app.autenticacion import Visitante
 CARPETA_PLANTILLAS = Path(__file__).resolve().parent / "templates"
 
 plantillas = Jinja2Templates(directory=CARPETA_PLANTILLAS)
+
+
+def quetzales(monto: Decimal | None) -> str:
+    """Decimal('1200.5') -> 'Q1,200.50'."""
+    if monto is None:
+        return "—"
+    return f"Q{monto:,.2f}"
+
+
+plantillas.env.filters["quetzales"] = quetzales
 
 
 def pagina(

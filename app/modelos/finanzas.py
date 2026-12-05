@@ -41,6 +41,8 @@ class Pago(Base):
     estado: Mapped[str] = mapped_column(String(20), default="pendiente")
     validado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
     fecha_validacion: Mapped[datetime | None]
+    # Por qué se cobra distinto a la tarifa (permiso especial, ingreso a mitad de mes)
+    nota: Mapped[str | None] = mapped_column(Text)
 
     integrante: Mapped[Integrante] = relationship(foreign_keys=[integrante_id])
     validado_por: Mapped[Integrante | None] = relationship(foreign_keys=[validado_por_id])
@@ -48,7 +50,10 @@ class Pago(Base):
 
 
 class Huesped(Base):
-    """Registro mensual de visitas. El anfitrión es opcional."""
+    """Registro mensual de visitas. El anfitrión es opcional.
+
+    Se cobra por noches (noches × tarifa) o por mes completo (noches vacía).
+    """
 
     __tablename__ = "huespedes"
 
@@ -59,8 +64,13 @@ class Huesped(Base):
     noches: Mapped[int | None]
     monto: Mapped[Monto]
     pagado: Mapped[bool] = mapped_column(default=False)
+    # Un huésped mal registrado se anula: queda guardado pero no suma
+    anulado: Mapped[bool] = mapped_column(default=False)
+    motivo_anulacion: Mapped[str | None] = mapped_column(Text)
+    registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
 
-    anfitrion: Mapped[Integrante | None] = relationship()
+    anfitrion: Mapped[Integrante | None] = relationship(foreign_keys=[anfitrion_id])
+    registrado_por: Mapped[Integrante | None] = relationship(foreign_keys=[registrado_por_id])
 
 
 class Recibo(Base):

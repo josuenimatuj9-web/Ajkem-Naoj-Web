@@ -74,11 +74,13 @@ class PeriodoCoordinacion(Base):
 
 
 class Tarifa(Base):
-    """Cuota, tarifa de huésped y mora, con el mes desde el que aplican."""
+    """Cuota, huésped por noche, huésped por mes completo y mora, con el mes desde el que aplican."""
 
     __tablename__ = "tarifas"
     __table_args__ = (
-        CheckConstraint("tipo IN ('cuota', 'huesped', 'mora')", name="tipo_valido"),
+        CheckConstraint(
+            "tipo IN ('cuota', 'huesped', 'huesped_mes', 'mora')", name="tipo_valido"
+        ),
         UniqueConstraint("tipo", "vigente_desde"),
     )
 
