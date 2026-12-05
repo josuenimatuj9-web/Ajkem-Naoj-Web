@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block titulo %}Entrar · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block contenido %}
+  <h2>Entrar al sistema</h2>
+  <form class="tarjeta" method="post" action="/entrar">
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <label for="usuario">Usuario</label>
+    <input type="text" id="usuario" name="usuario" value="{{ usuario or '' }}"
+           autocomplete="username" autocapitalize="none" required autofocus>
+    <label for="contrasena">Contraseña</label>
+    <input type="password" id="contrasena" name="contrasena"
+           autocomplete="current-password" required>
+    <button type="submit">Entrar</button>
+  </form>
+  <p class="suave">¿Olvidaste tu contraseña? Pídele al técnico que la restablezca.</p>
+{% endblock %}

@@ -30,3 +30,26 @@ def sesion(url_bd):
     with Session(motor) as s:
         yield s
     motor.dispose()
+
+
+@pytest.fixture
+def cliente(url_bd):
+    """Navegador de prueba conectado a la base temporal."""
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db import obtener_sesion
+    from app.main import app
+
+    motor = crear_motor(url_bd)
+    fabrica = sessionmaker(bind=motor, autoflush=False, expire_on_commit=False)
+
+    def sesion_de_prueba():
+        with fabrica() as s:
+            yield s
+
+    app.dependency_overrides[obtener_sesion] = sesion_de_prueba
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+    motor.dispose()

@@ -11,6 +11,8 @@
       --suave: #52606d;
       --fondo: #f7f7f4;
       --acento: #2f6f4f;
+      --error: #9b1c1c;
+      --borde: #d9d9d2;
     }
     * { box-sizing: border-box; }
     body {
@@ -24,18 +26,86 @@
       background: var(--acento);
       color: #fff;
       padding: 0.75rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 1rem;
     }
-    header h1 { margin: 0; font-size: 1.1rem; }
+    header h1 { margin: 0; font-size: 1.1rem; flex: 1 1 auto; }
+    header a { color: #fff; }
+    header h1 a { text-decoration: none; }
+    nav ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+    }
+    .cuenta { display: flex; align-items: center; gap: 0.75rem; }
+    .cuenta form { margin: 0; }
+    .boton-enlace {
+      background: none;
+      border: 1px solid #fff;
+      color: #fff;
+      border-radius: 4px;
+      padding: 0.2rem 0.6rem;
+      font: inherit;
+      cursor: pointer;
+    }
     main {
       max-width: 960px;
       margin: 0 auto;
       padding: 1.5rem 1rem;
     }
+    form.tarjeta {
+      background: #fff;
+      border: 1px solid var(--borde);
+      border-radius: 8px;
+      padding: 1.25rem;
+      max-width: 420px;
+    }
+    label { display: block; margin-top: 0.75rem; font-weight: 600; }
+    input[type=text], input[type=password] {
+      width: 100%;
+      padding: 0.6rem;
+      font-size: 1rem;
+      border: 1px solid var(--borde);
+      border-radius: 4px;
+    }
+    button[type=submit] {
+      margin-top: 1rem;
+      padding: 0.6rem 1.2rem;
+      font-size: 1rem;
+      background: var(--acento);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .error { color: var(--error); font-weight: 600; }
+    .aviso { color: var(--acento); font-weight: 600; }
+    .suave { color: var(--suave); }
   </style>
 </head>
 <body>
   <header>
-    <h1>Colectivo Ajkem Na'oj</h1>
+    <h1><a href="/">Colectivo Ajkem Na'oj</a></h1>
+    {% if visitante %}
+      <nav aria-label="Menú principal">
+        <ul>
+          {% for texto, direccion in menu %}
+            <li><a href="{{ direccion }}">{{ texto }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+      <div class="cuenta">
+        <a href="/perfil">Mi perfil</a>
+        <form method="post" action="/salir">
+          <button type="submit" class="boton-enlace">Salir</button>
+        </form>
+      </div>
+    {% endif %}
   </header>
   <main>
     {% block contenido %}{% endblock %}

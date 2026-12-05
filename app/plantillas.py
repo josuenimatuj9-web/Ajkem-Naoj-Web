@@ -1,0 +1,24 @@
+"""Plantillas Jinja2 compartidas por todas las páginas."""
+
+from pathlib import Path
+
+from fastapi import Request
+from fastapi.templating import Jinja2Templates
+
+from app.autenticacion import Visitante
+
+CARPETA_PLANTILLAS = Path(__file__).resolve().parent / "templates"
+
+plantillas = Jinja2Templates(directory=CARPETA_PLANTILLAS)
+
+
+def pagina(
+    request: Request,
+    nombre: str,
+    visitante: Visitante | None = None,
+    codigo: int = 200,
+    **datos,
+):
+    """Muestra una plantilla con el menú del visitante (si hay sesión)."""
+    contexto = {"visitante": visitante, "menu": visitante.acceso.menu() if visitante else [], **datos}
+    return plantillas.TemplateResponse(request, nombre, contexto, status_code=codigo)

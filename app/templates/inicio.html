@@ -3,6 +3,16 @@
 {% block titulo %}Inicio · Colectivo Ajkem Na'oj{% endblock %}
 
 {% block contenido %}
-  <h2>Sistema del Colectivo Ajkem Na'oj</h2>
-  <p>En construcción. Pronto: inicio de sesión, pagos del mes, recibos y cuadre mensual.</p>
+  <h2>Hola, {{ visitante.integrante.nombre }}</h2>
+  {% if visitante.acceso.es_tecnico %}<p class="suave">Entraste como técnico: ves todo el sistema.</p>
+  {% elif visitante.acceso.es_coordinador %}<p class="suave">Entraste como coordinador(a): ves las 4 comisiones.</p>
+  {% endif %}
+
+  <h3>Tus apartados</h3>
+  <ul>
+    {% for texto, direccion in menu %}
+      <li><a href="{{ direccion }}">{{ texto }}</a></li>
+    {% endfor %}
+  </ul>
+  <p class="suave">Puedes cambiar tu contraseña cuando quieras en <a href="/perfil">Mi perfil</a>.</p>
 {% endblock %}

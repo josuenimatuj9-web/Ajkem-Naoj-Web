@@ -1,18 +1,40 @@
 """Aplicación web del Colectivo Ajkem Na'oj."""
 
-from pathlib import Path
-
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
+from fastapi.responses import RedirectResponse, Response
+from starlette.middleware.sessions import SessionMiddleware
 
-CARPETA_PLANTILLAS = Path(__file__).resolve().parent / "templates"
+from app.autenticacion import NoAutenticado, SinPermiso
+from app.config import CLAVE_SECRETA, MINUTOS_SESION, SESION_SOLO_HTTPS
+from app.plantillas import pagina
+from app.rutas import comisiones, nucleo
 
 app = FastAPI(title="Sistema del Colectivo Ajkem Na'oj")
-plantillas = Jinja2Templates(directory=CARPETA_PLANTILLAS)
+
+# Cookie de sesión firmada: no se puede falsificar ni leer desde JavaScript
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=CLAVE_SECRETA,
+    session_cookie="sesion_colectivo",
+    max_age=MINUTOS_SESION * 60,
+    same_site="lax",
+    https_only=SESION_SOLO_HTTPS,
+)
+
+app.include_router(nucleo.router)
+app.include_router(comisiones.router)
 
 
-@app.get("/", response_class=HTMLResponse)
-def inicio(request: Request):
-    """Página de inicio (provisional hasta tener el login en S1-04)."""
-    return plantillas.TemplateResponse(request, "inicio.html")
+@app.exception_handler(NoAutenticado)
+def sin_sesion(request: Request, _error: NoAutenticado):
+    """Sin sesión iniciada: a la página de entrar (también desde HTMX)."""
+    if request.headers.get("HX-Request"):
+        return Response(status_code=401, headers={"HX-Redirect": "/entrar"})
+    return RedirectResponse("/entrar", status_code=303)
+
+
+@app.exception_handler(SinPermiso)
+def sin_permiso(request: Request, _error: SinPermiso):
+    """Hay sesión, pero esa página no le corresponde: aviso con su menú."""
+    visitante = getattr(request.state, "visitante", None)
+    return pagina(request, "sin_permiso.html", visitante, codigo=403)

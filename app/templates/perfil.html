@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block titulo %}Mi perfil · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block contenido %}
+  {% set yo = visitante.integrante %}
+  <h2>Mi perfil</h2>
+  <p>
+    <strong>{{ yo.nombre }}</strong><br>
+    Usuario: {{ yo.usuario }}<br>
+    Comisiones: {{ visitante.acceso.mis_comisiones | join(", ") or "ninguna" }}
+    {% if visitante.acceso.es_coordinador %}<br>Coordinación vigente{% endif %}
+  </p>
+
+  <h3>Cambiar contraseña</h3>
+  <form class="tarjeta" method="post" action="/perfil/contrasena">
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if aviso %}<p class="aviso" role="status">{{ aviso }}</p>{% endif %}
+    <label for="actual">Contraseña actual</label>
+    <input type="password" id="actual" name="actual" autocomplete="current-password" required>
+    <label for="nueva">Contraseña nueva (mínimo 8 caracteres)</label>
+    <input type="password" id="nueva" name="nueva" autocomplete="new-password" minlength="8" required>
+    <label for="repetida">Repite la contraseña nueva</label>
+    <input type="password" id="repetida" name="repetida" autocomplete="new-password" minlength="8" required>
+    <button type="submit">Guardar contraseña</button>
+  </form>
+{% endblock %}
