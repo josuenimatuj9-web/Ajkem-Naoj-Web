@@ -159,8 +159,9 @@ El esquema anterior (estudiantes, usuarios, pagos, recibos, gastos) se amplía p
 |membresias|integrantes, comisiones|rol (miembro o coordinador de comisión), desde, hasta|Quién está en qué comisión|
 |periodos\_coordinacion|integrantes|desde, hasta|Coordinadores-administradores vigentes y su historial|
 |tarifas|—|tipo (cuota, huésped, mora), monto, vigente desde|Cambios de cuota sin alterar el pasado|
-|pagos|integrantes|mes, mes al que corresponde, concepto, monto esperado, monto pagado, método, boleta, estado, validado por, fecha|Cada cobro de cuota, atraso o mora|
-|huespedes|integrantes (anfitrión, opcional)|mes, nombre del huésped, noches, monto, pagado|Registro mensual de visitas|
+|pagos|integrantes, comprobantes|mes, mes al que corresponde, concepto, monto esperado, monto pagado, método, boleta (número y/o imagen), estado, recibido por y fecha, validado por y fecha, nota de cuota distinta|Cada cobro de cuota, atraso o mora|
+|huespedes|integrantes (anfitrión, opcional), comprobantes|mes, nombre del huésped, noches o mes completo, monto, pagado, anulado y motivo; si no tiene anfitrión: método, boleta, quién validó y fecha de pago|Registro mensual de visitas|
+|comprobantes|integrantes (quién la subió)|imagen de la boleta (achicada, dentro de la base), tipo, tamaño, fecha|Prueba de cada depósito|
 |recibos|pagos|número único, fecha, código de verificación, anulado, enviado por WhatsApp|Recibos emitidos|
 |depositos|integrantes|concepto (ingreso, llaves), monto, devuelto|Lo que se devuelve al salir|
 |egresos|—|mes, categoría, concepto, monto, fecha, registrado por|Gastos del mes|

@@ -25,6 +25,8 @@ TABLAS_DEL_PRD = {
     "publicaciones",
     "bitacora",
 }
+# Tablas agregadas después del PRD
+TABLAS_NUEVAS = {"comprobantes"}  # S2-02: imágenes de boletas
 
 
 def crear_integrante(sesion, usuario="prueba"):
@@ -49,11 +51,11 @@ def crear_pago(sesion, integrante, **cambios):
     return pago
 
 
-def test_migraciones_crean_las_13_tablas(url_bd):
+def test_migraciones_crean_las_tablas(url_bd):
     motor = crear_motor(url_bd)
     tablas = set(inspect(motor).get_table_names()) - {"alembic_version"}
     motor.dispose()
-    assert tablas == TABLAS_DEL_PRD
+    assert tablas == TABLAS_DEL_PRD | TABLAS_NUEVAS
 
 
 def test_no_se_repite_pago_de_integrante_mes_y_concepto(sesion):

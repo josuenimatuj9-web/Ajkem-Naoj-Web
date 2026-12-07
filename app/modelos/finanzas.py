@@ -3,12 +3,29 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.modelos.nucleo import Integrante
 from app.modelos.tipos import Mes, Monto, ahora
+
+
+class Comprobante(Base):
+    """Imagen de una boleta de depósito (u otra prueba de pago).
+
+    Se guarda dentro de la base de datos, ya achicada, para que nunca quede
+    en Git ni en carpetas sueltas y entre en el respaldo diario.
+    """
+
+    __tablename__ = "comprobantes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contenido: Mapped[bytes] = mapped_column(LargeBinary)
+    tipo: Mapped[str] = mapped_column(String(30))  # por ejemplo image/jpeg
+    tamano: Mapped[int]  # en bytes
+    fecha: Mapped[datetime] = mapped_column(default=ahora)
+    subido_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
 
 
 class Pago(Base):
@@ -39,13 +56,20 @@ class Pago(Base):
     metodo: Mapped[str | None] = mapped_column(String(20))
     boleta: Mapped[str | None] = mapped_column(String(50))
     estado: Mapped[str] = mapped_column(String(20), default="pendiente")
+    comprobante_id: Mapped[int | None] = mapped_column(ForeignKey("comprobantes.id"))
+    # Paso 1: quién marcó "recibido" y cuándo
+    recibido_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    fecha_recibido: Mapped[datetime | None]
+    # Paso 2: quién comprobó y cuándo
     validado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
     fecha_validacion: Mapped[datetime | None]
     # Por qué se cobra distinto a la tarifa (permiso especial, ingreso a mitad de mes)
     nota: Mapped[str | None] = mapped_column(Text)
 
     integrante: Mapped[Integrante] = relationship(foreign_keys=[integrante_id])
+    recibido_por: Mapped[Integrante | None] = relationship(foreign_keys=[recibido_por_id])
     validado_por: Mapped[Integrante | None] = relationship(foreign_keys=[validado_por_id])
+    comprobante: Mapped[Comprobante | None] = relationship()
     recibos: Mapped[list["Recibo"]] = relationship(back_populates="pago")
 
 
@@ -56,6 +80,11 @@ class Huesped(Base):
     """
 
     __tablename__ = "huespedes"
+    __table_args__ = (
+        CheckConstraint(
+            "metodo IS NULL OR metodo IN ('deposito', 'efectivo')", name="metodo_valido"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     mes: Mapped[Mes]
@@ -68,9 +97,19 @@ class Huesped(Base):
     anulado: Mapped[bool] = mapped_column(default=False)
     motivo_anulacion: Mapped[str | None] = mapped_column(Text)
     registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    # Pago directo (huéspedes sin anfitrión): un solo paso "marcar pagado"
+    metodo: Mapped[str | None] = mapped_column(String(20))
+    boleta: Mapped[str | None] = mapped_column(String(50))
+    comprobante_id: Mapped[int | None] = mapped_column(ForeignKey("comprobantes.id"))
+    pagado_validado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    fecha_pago: Mapped[datetime | None]
 
     anfitrion: Mapped[Integrante | None] = relationship(foreign_keys=[anfitrion_id])
     registrado_por: Mapped[Integrante | None] = relationship(foreign_keys=[registrado_por_id])
+    pagado_validado_por: Mapped[Integrante | None] = relationship(
+        foreign_keys=[pagado_validado_por_id]
+    )
+    comprobante: Mapped[Comprobante | None] = relationship()
 
 
 class Recibo(Base):

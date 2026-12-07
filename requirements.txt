@@ -13,6 +13,9 @@ argon2-cffi==25.1.0
 itsdangerous==2.2.0
 python-multipart==0.0.34
 
+# Imágenes de boletas: revisarlas y achicarlas antes de guardarlas
+Pillow==13.0.0
+
 # FastAPI 0.165.1 falla con opentelemetry-api 1.46.0; se fija la versión anterior
 opentelemetry-api==1.45.3
 

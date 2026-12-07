@@ -1,9 +1,9 @@
-"""Páginas de Finanzas: pantalla del mes con cuotas y huéspedes (S2-01)."""
+"""Páginas de Finanzas: pantalla del mes (S2-01) y recibido/comprobado (S2-02)."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.autenticacion import SinPermiso, Visitante, visitante_actual
@@ -14,13 +14,18 @@ from app.finanzas_mes import (
     agregar_huesped,
     ajustar_cuota,
     anular_huesped,
+    comprobar_pago,
+    deshacer_recibido,
     es_mes_valido,
+    marcar_huesped_pagado,
+    marcar_recibido,
     mes_actual,
     mover_mes,
     nombre_mes,
     resumen_mes,
 )
-from app.modelos import Huesped, Pago
+from app.comprobantes import TAMANO_MAXIMO
+from app.modelos import Comprobante, Huesped, Pago
 from app.plantillas import pagina
 
 router = APIRouter(prefix="/finanzas")
@@ -32,6 +37,10 @@ AVISOS = {
     "huesped": "Huésped agregado.",
     "anulado": "Huésped anulado.",
     "cuota": "Cuota actualizada.",
+    "recibido": "Pago marcado como recibido.",
+    "deshecho": "Se deshizo el recibido; el pago volvió a pendiente.",
+    "comprobado": "Pago comprobado.",
+    "huesped_pagado": "Huésped marcado como pagado.",
 }
 
 
@@ -173,3 +182,116 @@ def cambiar_cuota(
         sesion.rollback()
         return _mostrar_mes(request, sesion, visitante, pago.mes, error=str(error))
     return _volver(pago.mes, "cuota")
+
+
+async def _leer_imagen(imagen: UploadFile | None) -> bytes | None:
+    """Lee la imagen subida (o pegada). Sin archivo devuelve None."""
+    if imagen is None or not imagen.filename:
+        return None
+    # Se lee un byte de más para saber si se pasó del límite sin cargarlo todo
+    datos = await imagen.read(TAMANO_MAXIMO + 1)
+    return datos or None
+
+
+@router.post("/pagos/{pago_id}/recibido")
+async def recibido(
+    pago_id: int,
+    request: Request,
+    monto: Annotated[str, Form()] = "",
+    metodo: Annotated[str, Form()] = "",
+    boleta: Annotated[str, Form()] = "",
+    imagen: Annotated[UploadFile | None, File()] = None,
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    pago = sesion.get(Pago, pago_id)
+    if pago is None:
+        return pagina(request, "no_encontrada.html", visitante, codigo=404)
+    try:
+        datos = await _leer_imagen(imagen)
+        marcar_recibido(sesion, pago_id, monto, metodo, boleta, datos, visitante.integrante)
+    except ErrorFinanzas as error:
+        sesion.rollback()
+        return _mostrar_mes(request, sesion, visitante, pago.mes, error=str(error))
+    return _volver(pago.mes, "recibido")
+
+
+@router.post("/pagos/{pago_id}/deshacer")
+def deshacer(
+    pago_id: int,
+    request: Request,
+    motivo: Annotated[str, Form()] = "",
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    pago = sesion.get(Pago, pago_id)
+    if pago is None:
+        return pagina(request, "no_encontrada.html", visitante, codigo=404)
+    try:
+        deshacer_recibido(sesion, pago_id, motivo, visitante.integrante)
+    except ErrorFinanzas as error:
+        sesion.rollback()
+        return _mostrar_mes(request, sesion, visitante, pago.mes, error=str(error))
+    return _volver(pago.mes, "deshecho")
+
+
+@router.post("/pagos/{pago_id}/comprobar")
+def comprobar(
+    pago_id: int,
+    request: Request,
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    pago = sesion.get(Pago, pago_id)
+    if pago is None:
+        return pagina(request, "no_encontrada.html", visitante, codigo=404)
+    try:
+        comprobar_pago(sesion, pago_id, visitante.integrante)
+    except ErrorFinanzas as error:
+        sesion.rollback()
+        return _mostrar_mes(request, sesion, visitante, pago.mes, error=str(error))
+    return _volver(pago.mes, "comprobado")
+
+
+@router.post("/huespedes/{huesped_id}/pagado")
+async def huesped_pagado(
+    huesped_id: int,
+    request: Request,
+    metodo: Annotated[str, Form()] = "",
+    boleta: Annotated[str, Form()] = "",
+    imagen: Annotated[UploadFile | None, File()] = None,
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    huesped = sesion.get(Huesped, huesped_id)
+    if huesped is None:
+        return pagina(request, "no_encontrada.html", visitante, codigo=404)
+    try:
+        datos = await _leer_imagen(imagen)
+        marcar_huesped_pagado(sesion, huesped_id, metodo, boleta, datos, visitante.integrante)
+    except ErrorFinanzas as error:
+        sesion.rollback()
+        return _mostrar_mes(request, sesion, visitante, huesped.mes, error=str(error))
+    return _volver(huesped.mes, "huesped_pagado")
+
+
+@router.get("/comprobantes/{comprobante_id}")
+def ver_comprobante(
+    comprobante_id: int,
+    request: Request,
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    """Muestra la imagen de una boleta (solo Finanzas, coordinación y técnico)."""
+    comprobante = sesion.get(Comprobante, comprobante_id)
+    if comprobante is None:
+        return pagina(request, "no_encontrada.html", visitante, codigo=404)
+    return Response(
+        content=comprobante.contenido,
+        media_type=comprobante.tipo,
+        headers={
+            # Son datos privados: que el navegador no la guarde ni la comparta
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

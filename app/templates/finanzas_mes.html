@@ -12,7 +12,7 @@
     gap: 0.5rem;
     margin: 1rem 0;
   }
-  .resumen div, .tarjeta-integrante, .seccion {
+  .resumen div, .seccion {
     background: #fff;
     border: 1px solid var(--borde);
     border-radius: 8px;
@@ -20,11 +20,53 @@
   }
   .resumen span { display: block; color: var(--suave); font-size: 0.85rem; }
   .resumen strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
-  .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.75rem; }
-  .tarjeta-integrante h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+  /* Lista en filas: una fila por integrante; al tocarla se abre el detalle */
+  .tabla-mes { background: #fff; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+  .celdas {
+    display: grid;
+    grid-template-columns: minmax(160px, 2.2fr) repeat(5, minmax(78px, 1fr)) 108px;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.55rem 0.75rem;
+  }
+  .encabezado { background: #eef1ec; font-size: 0.8rem; font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: 0.02em; }
+  .pie { background: #eef1ec; font-weight: 700; border-top: 1px solid var(--borde); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .fuerte { font-weight: 700; }
+  .celdas .saldo { color: var(--error); font-weight: 600; }
+  details.fila { border-top: 1px solid var(--borde); }
+  details.fila > summary { cursor: pointer; list-style: none; color: inherit; font-weight: 400; }
+  details.fila > summary::-webkit-details-marker { display: none; }
+  details.fila > summary .nombre::before { content: "▸ "; color: var(--acento); }
+  details.fila[open] > summary .nombre::before { content: "▾ "; }
+  details.fila > summary:hover, details.fila[open] > summary { background: #f4f7f3; }
+  .detalle {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    padding: 0.5rem 0.75rem 1rem 1.6rem;
+    background: #fafbf9;
+    border-top: 1px dashed var(--borde);
+  }
+  .detalle h4 { margin: 0.25rem 0; font-size: 0.9rem; color: var(--suave); }
+  /* En el celular solo se ven nombre, total y estado */
+  @media (max-width: 700px) {
+    .celdas { grid-template-columns: 1fr auto 92px; }
+    .celdas .opcional { display: none; }
+    .detalle { padding-left: 0.75rem; }
+  }
   .linea { display: flex; justify-content: space-between; gap: 0.5rem; font-variant-numeric: tabular-nums; }
   .linea.total { border-top: 1px solid var(--borde); margin-top: 0.35rem; padding-top: 0.35rem; font-weight: 700; }
   .estado { font-size: 0.8rem; padding: 0.05rem 0.5rem; border-radius: 999px; background: #eceae3; }
+  .estado.recibido { background: #fbecc0; color: #6b4e00; }
+  .estado.comprobado { background: #d5ecdc; color: #1f5135; }
+  .linea.saldo { color: var(--error); font-weight: 600; }
+  .pago-info { font-size: 0.85rem; color: var(--suave); margin: 0.25rem 0; }
+  .metodos { display: flex; gap: 1rem; margin-top: 0.4rem; }
+  .metodos label { display: flex; align-items: center; gap: 0.3rem; margin: 0; }
+  .vista-previa { max-width: 100%; max-height: 180px; margin-top: 0.4rem; border: 1px solid var(--borde); border-radius: 4px; }
+  .acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .acciones form { margin: 0; }
   .nota { font-size: 0.85rem; color: var(--suave); margin: 0.15rem 0; }
   ul.huespedes { list-style: none; padding: 0; margin: 0.25rem 0; font-size: 0.9rem; }
   ul.huespedes li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; }
@@ -41,6 +83,56 @@
   button.secundario { background: #fff; color: var(--acento); border: 1px solid var(--acento); }
   .mensaje { padding: 0.6rem 0.8rem; border-radius: 6px; background: #fff; border: 1px solid var(--borde); }
 </style>
+{% endblock %}
+
+{% block guiones %}
+<script>
+  // Pegar la imagen de la boleta con Ctrl + V y ver una vista previa.
+  // Se usa delegación porque HTMX reemplaza la parte de la página.
+  function mostrarPrevia(entrada) {
+    const previa = document.getElementById(entrada.id.replace("imagen-", "previa-"));
+    if (!previa) return;
+    const archivo = entrada.files && entrada.files[0];
+    if (archivo) {
+      previa.src = URL.createObjectURL(archivo);
+      previa.hidden = false;
+    } else {
+      previa.hidden = true;
+    }
+  }
+  document.addEventListener("change", (evento) => {
+    if (evento.target.matches("input[data-pegar]")) mostrarPrevia(evento.target);
+  });
+  // Recordar qué filas estaban abiertas para volver a abrirlas tras cada cambio
+  const CLAVE_ABIERTAS = "filas-abiertas";
+  document.addEventListener("toggle", (evento) => {
+    const fila = evento.target;
+    if (!fila.matches || !fila.matches("details.fila")) return;
+    const abiertas = new Set(JSON.parse(sessionStorage.getItem(CLAVE_ABIERTAS) || "[]"));
+    fila.open ? abiertas.add(fila.id) : abiertas.delete(fila.id);
+    sessionStorage.setItem(CLAVE_ABIERTAS, JSON.stringify([...abiertas]));
+  }, true);
+  function reabrirFilas() {
+    for (const id of JSON.parse(sessionStorage.getItem(CLAVE_ABIERTAS) || "[]")) {
+      const fila = document.getElementById(id);
+      if (fila) fila.open = true;
+    }
+  }
+  document.addEventListener("DOMContentLoaded", reabrirFilas);
+  document.addEventListener("htmx:afterSettle", reabrirFilas);
+
+  document.addEventListener("paste", (evento) => {
+    const formulario = evento.target.closest && evento.target.closest("form");
+    const entrada = formulario && formulario.querySelector("input[data-pegar]");
+    const archivo = [...(evento.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+    if (!entrada || !archivo) return;
+    evento.preventDefault();
+    const lista = new DataTransfer();
+    lista.items.add(archivo);
+    entrada.files = lista.files;
+    mostrarPrevia(entrada);
+  });
+</script>
 {% endblock %}
 
 {% macro form_huesped(mes, anfitrion_id) %}
@@ -61,7 +153,27 @@
   </form>
 {% endmacro %}
 
-{% macro lista_huespedes(huespedes, cerrado) %}
+{% macro campos_de_pago(id) %}
+  <fieldset class="metodos" style="border: none; padding: 0;">
+    <legend class="suave" style="padding: 0;">Método</legend>
+    <label><input type="radio" name="metodo" value="deposito" required> Depósito</label>
+    <label><input type="radio" name="metodo" value="efectivo"> Efectivo</label>
+  </fieldset>
+  <label>Foto de la boleta (en computadora también puedes pegarla con Ctrl + V)
+    <input type="file" name="imagen" accept="image/*" data-pegar id="imagen-{{ id }}">
+  </label>
+  <img class="vista-previa" id="previa-{{ id }}" alt="Vista previa de la boleta" hidden>
+  <label>Número de boleta (opcional si subes la foto)
+    <input type="text" name="boleta" maxlength="50" inputmode="numeric">
+  </label>
+{% endmacro %}
+
+{% macro info_pago(metodo, boleta, comprobante_id) %}
+  {{ "Depósito" if metodo == "deposito" else "Efectivo" }}{% if boleta %} · boleta {{ boleta }}{% endif %}
+  {% if comprobante_id %} · <a href="/finanzas/comprobantes/{{ comprobante_id }}" target="_blank" rel="noopener">Ver boleta</a>{% endif %}
+{% endmacro %}
+
+{% macro lista_huespedes(huespedes, cerrado, directo=false) %}
   {% if huespedes %}
   <ul class="huespedes">
     {% for h in huespedes %}
@@ -70,9 +182,31 @@
           {{ h.nombre_huesped }} · {{ "mes completo" if h.noches is none else h.noches ~ " noche(s)" }}
           {% if h.anulado %}<br><small>Anulado: {{ h.motivo_anulacion }}</small>{% endif %}
         </span>
-        <span class="{{ 'anulado' if h.anulado }}">{{ h.monto | quetzales }}</span>
+        <span class="{{ 'anulado' if h.anulado }}">
+          {{ h.monto | quetzales }}
+          {% if h.pagado and not h.anulado %}<br><span class="estado comprobado">pagado</span>{% endif %}
+        </span>
       </li>
-      {% if not h.anulado and not cerrado %}
+      {% if directo and h.pagado and not h.anulado %}
+        <li class="pago-info">
+          {{ info_pago(h.metodo, h.boleta, h.comprobante_id) }}
+          {% if h.pagado_validado_por %}· validó {{ h.pagado_validado_por.nombre }} el {{ h.fecha_pago.strftime("%d/%m/%Y %H:%M") }}{% endif %}
+        </li>
+      {% endif %}
+      {% if directo and not h.pagado and not h.anulado and not cerrado %}
+        <li>
+          <details>
+            <summary>Marcar pagado a {{ h.nombre_huesped }} ({{ h.monto | quetzales }})</summary>
+            <form method="post" action="/finanzas/huespedes/{{ h.id }}/pagado" enctype="multipart/form-data"
+                  hx-post="/finanzas/huespedes/{{ h.id }}/pagado" hx-encoding="multipart/form-data"
+                  hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+              {{ campos_de_pago("h" ~ h.id) }}
+              <button type="submit">Marcar pagado</button>
+            </form>
+          </details>
+        </li>
+      {% endif %}
+      {% if not h.anulado and not h.pagado and not cerrado %}
         <li>
           <details>
             <summary>Anular a {{ h.nombre_huesped }}</summary>
@@ -121,7 +255,9 @@
       <div><span>Cuotas</span><strong>{{ resumen.total_cuotas | quetzales }}</strong></div>
       <div><span>Huéspedes</span><strong>{{ resumen.total_huespedes | quetzales }}</strong></div>
       <div><span>Total del mes</span><strong>{{ resumen.total | quetzales }}</strong></div>
-      <div><span>Integrantes</span><strong>{{ resumen.filas | length }}</strong></div>
+      <div><span>Recibido</span><strong>{{ resumen.total_recibido | quetzales }}</strong></div>
+      <div><span>Comprobado</span><strong>{{ resumen.total_comprobado | quetzales }}</strong></div>
+      <div><span>Por cobrar</span><strong>{{ resumen.por_cobrar | quetzales }}</strong></div>
     </div>
 
     {% if resumen.activos_sin_pago and not resumen.cerrado %}
@@ -132,55 +268,127 @@
       </form>
     {% endif %}
 
-    <div class="lista">
-      {% for fila in resumen.filas %}
-        <article class="tarjeta-integrante">
-          <h3>{{ fila.integrante.nombre }}</h3>
-          <div class="linea">
-            <span>Cuota</span>
-            <span>{{ fila.pago.monto_esperado | quetzales }}</span>
-          </div>
-          {% if fila.pago.nota %}<p class="nota">Cuota distinta: {{ fila.pago.nota }}</p>{% endif %}
-          <div class="linea">
-            <span>Huéspedes{% if fila.noches %} ({{ fila.noches }} noche(s)){% endif %}</span>
-            <span>{{ fila.total_huespedes | quetzales }}</span>
-          </div>
-          {{ lista_huespedes(fila.huespedes, resumen.cerrado) }}
-          <div class="linea total">
-            <span>Total</span>
-            <span>{{ fila.total | quetzales }}</span>
-          </div>
-          <p class="nota">Estado: <span class="estado">{{ fila.pago.estado }}</span></p>
+    <div class="tabla-mes">
+      <div class="celdas encabezado" aria-hidden="true">
+        <span>Integrante</span>
+        <span class="num opcional">Cuota</span>
+        <span class="num opcional">Huéspedes</span>
+        <span class="num">Total</span>
+        <span class="num opcional">Pagado</span>
+        <span class="num opcional">Saldo</span>
+        <span>Estado</span>
+      </div>
 
-          {% if not resumen.cerrado %}
-            <details>
-              <summary>Agregar huésped</summary>
-              {{ form_huesped(resumen.mes, fila.integrante.id) }}
-            </details>
-            {% if fila.pago.estado == "pendiente" %}
-              <details>
-                <summary>Cambiar cuota</summary>
-                <form method="post" action="/finanzas/pagos/{{ fila.pago.id }}/cuota"
-                      hx-post="/finanzas/pagos/{{ fila.pago.id }}/cuota" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
-                  <label>Monto de la cuota este mes (Q)
-                    <input type="text" name="monto" required inputmode="decimal" value="{{ fila.pago.monto_esperado }}">
-                  </label>
-                  <label>Motivo
-                    <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: entró a mitad de mes">
-                  </label>
-                  <button type="submit">Guardar cuota</button>
+      {% for fila in resumen.filas %}
+        {% set pago = fila.pago %}
+        <details class="fila" id="fila-{{ fila.integrante.id }}">
+          <summary class="celdas">
+            <span class="nombre">{{ fila.integrante.nombre }}</span>
+            <span class="num opcional">{{ pago.monto_esperado | quetzales }}{% if pago.nota %} *{% endif %}</span>
+            <span class="num opcional">{% if fila.total_huespedes %}{{ fila.total_huespedes | quetzales }}{% else %}—{% endif %}</span>
+            <span class="num fuerte">{{ fila.total | quetzales }}</span>
+            <span class="num opcional">{% if pago.estado != "pendiente" %}{{ fila.pagado | quetzales }}{% else %}—{% endif %}</span>
+            <span class="num opcional {{ 'saldo' if pago.estado != 'pendiente' and fila.saldo > 0 }}">{% if pago.estado != "pendiente" and fila.saldo > 0 %}{{ fila.saldo | quetzales }}{% else %}—{% endif %}</span>
+            <span><span class="estado {{ pago.estado }}">{{ pago.estado }}</span></span>
+          </summary>
+
+          <div class="detalle">
+            <div class="bloque">
+              <h4>Cobro</h4>
+              <div class="linea"><span>Cuota</span><span>{{ pago.monto_esperado | quetzales }}</span></div>
+              {% if pago.nota %}<p class="nota">* Cuota distinta: {{ pago.nota }}</p>{% endif %}
+              <div class="linea">
+                <span>Huéspedes{% if fila.noches %} ({{ fila.noches }} noche(s)){% endif %}</span>
+                <span>{{ fila.total_huespedes | quetzales }}</span>
+              </div>
+              {{ lista_huespedes(fila.huespedes, resumen.cerrado) }}
+              <div class="linea total"><span>Total</span><span>{{ fila.total | quetzales }}</span></div>
+              {% if pago.estado != "pendiente" %}
+                <div class="linea"><span>Pagado</span><span>{{ fila.pagado | quetzales }}</span></div>
+                {% if fila.saldo > 0 %}
+                  <div class="linea saldo"><span>Saldo pendiente</span><span>{{ fila.saldo | quetzales }}</span></div>
+                {% endif %}
+                <p class="pago-info">
+                  {{ info_pago(pago.metodo, pago.boleta, pago.comprobante_id) }}<br>
+                  Recibió: {{ pago.recibido_por.nombre if pago.recibido_por else "—" }}{% if pago.fecha_recibido %}, {{ pago.fecha_recibido.strftime("%d/%m/%Y %H:%M") }}{% endif %}
+                  {% if pago.estado == "comprobado" %}<br>Comprobó: {{ pago.validado_por.nombre if pago.validado_por else "—" }}{% if pago.fecha_validacion %}, {{ pago.fecha_validacion.strftime("%d/%m/%Y %H:%M") }}{% endif %}{% endif %}
+                </p>
+              {% endif %}
+            </div>
+
+            {% if not resumen.cerrado %}
+            <div class="bloque">
+              <h4>Acciones</h4>
+              {% if pago.estado == "pendiente" %}
+                <details>
+                  <summary>Marcar recibido</summary>
+                  <form method="post" action="/finanzas/pagos/{{ pago.id }}/recibido" enctype="multipart/form-data"
+                        hx-post="/finanzas/pagos/{{ pago.id }}/recibido" hx-encoding="multipart/form-data"
+                        hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+                    <label>Monto pagado (Q) — cámbialo si pagó solo una parte
+                      <input type="text" name="monto" required inputmode="decimal" value="{{ fila.total }}">
+                    </label>
+                    {{ campos_de_pago("p" ~ pago.id) }}
+                    <button type="submit">Marcar recibido</button>
+                  </form>
+                </details>
+              {% elif pago.estado == "recibido" %}
+                <form method="post" action="/finanzas/pagos/{{ pago.id }}/comprobar"
+                      hx-post="/finanzas/pagos/{{ pago.id }}/comprobar" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML"
+                      hx-confirm="¿Comprobar el pago de {{ fila.integrante.nombre }} por {{ fila.pagado | quetzales }}? Después ya no se puede deshacer.">
+                  <button type="submit" style="margin-top: 0">Comprobar</button>
                 </form>
+                <details>
+                  <summary>Deshacer recibido</summary>
+                  <form method="post" action="/finanzas/pagos/{{ pago.id }}/deshacer"
+                        hx-post="/finanzas/pagos/{{ pago.id }}/deshacer" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+                    <label>Motivo
+                      <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: se marcó a la persona equivocada">
+                    </label>
+                    <button type="submit" class="secundario">Deshacer</button>
+                  </form>
+                </details>
+              {% endif %}
+              <details>
+                <summary>Agregar huésped</summary>
+                {{ form_huesped(resumen.mes, fila.integrante.id) }}
               </details>
+              {% if pago.estado == "pendiente" %}
+                <details>
+                  <summary>Cambiar cuota</summary>
+                  <form method="post" action="/finanzas/pagos/{{ pago.id }}/cuota"
+                        hx-post="/finanzas/pagos/{{ pago.id }}/cuota" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+                    <label>Monto de la cuota este mes (Q)
+                      <input type="text" name="monto" required inputmode="decimal" value="{{ pago.monto_esperado }}">
+                    </label>
+                    <label>Motivo
+                      <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: entró a mitad de mes">
+                    </label>
+                    <button type="submit">Guardar cuota</button>
+                  </form>
+                </details>
+              {% endif %}
+            </div>
             {% endif %}
-          {% endif %}
-        </article>
+          </div>
+        </details>
       {% endfor %}
+
+      <div class="celdas pie">
+        <span>Total ({{ resumen.filas | length }} integrantes)</span>
+        <span class="num opcional">{{ resumen.total_cuotas | quetzales }}</span>
+        <span class="num opcional">{{ (resumen.total_huespedes - resumen.total_sin_anfitrion) | quetzales }}</span>
+        <span class="num">{{ (resumen.total - resumen.total_sin_anfitrion) | quetzales }}</span>
+        <span class="num opcional"></span>
+        <span class="num opcional"></span>
+        <span></span>
+      </div>
     </div>
 
     <section class="seccion" style="margin-top: 1rem">
       <h3>Huéspedes sin anfitrión</h3>
       <p class="suave">Huéspedes que pagan directamente, sin un integrante anfitrión.</p>
-      {{ lista_huespedes(resumen.sin_anfitrion, resumen.cerrado) }}
+      {{ lista_huespedes(resumen.sin_anfitrion, resumen.cerrado, directo=true) }}
       <div class="linea total">
         <span>Total</span>
         <span>{{ resumen.total_sin_anfitrion | quetzales }}</span>

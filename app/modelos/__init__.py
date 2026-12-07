@@ -4,7 +4,15 @@ Importar este paquete registra todas las tablas en Base.metadata
 (Alembic lo necesita para generar las migraciones).
 """
 
-from app.modelos.finanzas import CierreMes, Deposito, Egreso, Huesped, Pago, Recibo
+from app.modelos.finanzas import (
+    CierreMes,
+    Comprobante,
+    Deposito,
+    Egreso,
+    Huesped,
+    Pago,
+    Recibo,
+)
 from app.modelos.nucleo import (
     Bitacora,
     Comision,
@@ -19,6 +27,7 @@ __all__ = [
     "Bitacora",
     "CierreMes",
     "Comision",
+    "Comprobante",
     "Deposito",
     "Egreso",
     "Huesped",

@@ -5,6 +5,11 @@
 - Total del integrante = cuota + sus huéspedes no anulados.
 - Las sumas se hacen en Python con Decimal, nunca con float.
 - Un mes con cierre no acepta cambios.
+
+Pagos (S2-02, HU-05): pendiente -> recibido -> comprobado.
+- Se puede pagar solo una parte: se comprueba lo que sí pagó y se muestra el saldo.
+- Lo pagado cubre primero la cuota y después los huéspedes.
+- Huéspedes sin anfitrión: un solo paso, "marcar pagado".
 """
 
 import re
@@ -15,7 +20,9 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modelos import Bitacora, CierreMes, Huesped, Integrante, Pago, Tarifa
+from app.comprobantes import ImagenInvalida, preparar_imagen
+from app.modelos import Bitacora, CierreMes, Comprobante, Huesped, Integrante, Pago, Tarifa
+from app.modelos.tipos import ahora
 
 CERO = Decimal("0.00")
 FORMATO_MES = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -224,6 +231,15 @@ def anular_huesped(sesion: Session, huesped_id: int, motivo: str, quien: Integra
     _exigir_mes_abierto_para_cambios(sesion, huesped.mes)
     if huesped.anulado:
         raise ErrorFinanzas("Ese huésped ya estaba anulado.")
+    if huesped.pagado:
+        raise ErrorFinanzas("Ese huésped ya está pagado; no se puede anular.")
+    if huesped.anfitrion_id is not None:
+        fila = fila_de(sesion, huesped.mes, huesped.anfitrion_id)
+        if fila and fila.total - huesped.monto < fila.pagado:
+            raise ErrorFinanzas(
+                "El anfitrión ya pagó más de lo que quedaría a cobrar; "
+                "primero deshaz el recibido de su pago."
+            )
     motivo = (motivo or "").strip()
     if not motivo:
         raise ErrorFinanzas("Escribe el motivo para anular al huésped.")
@@ -231,6 +247,178 @@ def anular_huesped(sesion: Session, huesped_id: int, motivo: str, quien: Integra
     huesped.anulado = True
     huesped.motivo_anulacion = motivo
     _anotar(sesion, quien, "anular_huesped", "huespedes", huesped.id, f"{huesped.nombre_huesped}. Motivo: {motivo}")
+    sesion.commit()
+    return huesped
+
+
+# --- Pagos: recibido y comprobado ---
+
+METODOS = {"deposito": "depósito", "efectivo": "efectivo"}
+
+
+def _guardar_imagen(sesion: Session, datos: bytes | None, quien: Integrante | None) -> Comprobante | None:
+    if not datos:
+        return None
+    try:
+        contenido, tipo = preparar_imagen(datos)
+    except ImagenInvalida as error:
+        raise ErrorFinanzas(str(error)) from None
+    comprobante = Comprobante(
+        contenido=contenido,
+        tipo=tipo,
+        tamano=len(contenido),
+        subido_por_id=quien.id if quien else None,
+    )
+    sesion.add(comprobante)
+    sesion.flush()
+    return comprobante
+
+
+def _revisar_metodo_y_boleta(metodo: str, boleta: str | None, imagen: bytes | None) -> str | None:
+    if metodo not in METODOS:
+        raise ErrorFinanzas("Elige el método: depósito o efectivo.")
+    boleta = " ".join((boleta or "").split()) or None
+    if boleta and len(boleta) > 50:
+        raise ErrorFinanzas("El número de boleta es demasiado largo.")
+    if metodo == "deposito" and not boleta and not imagen:
+        raise ErrorFinanzas("Para un depósito sube la foto de la boleta o escribe su número.")
+    return boleta
+
+
+def _fila_del_pago(sesion: Session, pago: Pago) -> "FilaIntegrante":
+    fila = fila_de(sesion, pago.mes, pago.integrante_id)
+    if fila is None or fila.pago.id != pago.id:
+        raise ErrorFinanzas("Ese pago no existe.")
+    return fila
+
+
+def marcar_recibido(
+    sesion: Session,
+    pago_id: int,
+    texto_monto: str,
+    metodo: str,
+    boleta: str | None,
+    imagen: bytes | None,
+    quien: Integrante | None,
+) -> Pago:
+    """Paso 1: llegó el dinero o el aviso del depósito."""
+    pago = sesion.get(Pago, pago_id)
+    if pago is None or pago.concepto != "cuota":
+        raise ErrorFinanzas("Ese pago no existe.")
+    _exigir_mes_abierto_para_cambios(sesion, pago.mes)
+    if pago.estado != "pendiente":
+        raise ErrorFinanzas("Ese pago ya estaba marcado como recibido.")
+
+    fila = _fila_del_pago(sesion, pago)
+    monto = leer_monto(texto_monto)
+    if monto <= 0:
+        raise ErrorFinanzas("El monto pagado debe ser mayor que cero.")
+    if monto > fila.total:
+        raise ErrorFinanzas(f"El monto pagado no puede ser mayor que el total ({fila.total}).")
+    boleta = _revisar_metodo_y_boleta(metodo, boleta, imagen)
+    comprobante = _guardar_imagen(sesion, imagen, quien)
+
+    pago.monto_pagado = monto
+    pago.metodo = metodo
+    pago.boleta = boleta
+    pago.comprobante_id = comprobante.id if comprobante else None
+    pago.estado = "recibido"
+    pago.recibido_por_id = quien.id if quien else None
+    pago.fecha_recibido = ahora()
+    detalle = f"Q{monto} en {METODOS[metodo]}"
+    if monto < fila.total:
+        detalle += f" (parcial, saldo Q{fila.total - monto})"
+    _anotar(sesion, quien, "marcar_recibido", "pagos", pago.id, detalle)
+    sesion.commit()
+    return pago
+
+
+def deshacer_recibido(sesion: Session, pago_id: int, motivo: str, quien: Integrante | None) -> Pago:
+    """Regresa a pendiente un pago marcado como recibido por error."""
+    pago = sesion.get(Pago, pago_id)
+    if pago is None or pago.concepto != "cuota":
+        raise ErrorFinanzas("Ese pago no existe.")
+    _exigir_mes_abierto_para_cambios(sesion, pago.mes)
+    if pago.estado == "comprobado":
+        raise ErrorFinanzas("Un pago comprobado ya no se puede deshacer.")
+    if pago.estado != "recibido":
+        raise ErrorFinanzas("Ese pago todavía está pendiente.")
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise ErrorFinanzas("Escribe el motivo para deshacer el recibido.")
+
+    # La imagen no se borra: queda en la tabla de comprobantes y en la bitácora
+    detalle = (
+        f"Se deshizo: Q{pago.monto_pagado} en {METODOS.get(pago.metodo, pago.metodo)}"
+        f"{f', imagen {pago.comprobante_id}' if pago.comprobante_id else ''}. Motivo: {motivo}"
+    )
+    pago.monto_pagado = CERO
+    pago.metodo = None
+    pago.boleta = None
+    pago.comprobante_id = None
+    pago.estado = "pendiente"
+    pago.recibido_por_id = None
+    pago.fecha_recibido = None
+    _anotar(sesion, quien, "deshacer_recibido", "pagos", pago.id, detalle)
+    sesion.commit()
+    return pago
+
+
+def comprobar_pago(sesion: Session, pago_id: int, quien: Integrante | None) -> Pago:
+    """Paso 2: se verificó el depósito o se contó el efectivo."""
+    pago = sesion.get(Pago, pago_id)
+    if pago is None or pago.concepto != "cuota":
+        raise ErrorFinanzas("Ese pago no existe.")
+    _exigir_mes_abierto_para_cambios(sesion, pago.mes)
+    if pago.estado == "pendiente":
+        raise ErrorFinanzas("Primero hay que marcar el pago como recibido.")
+    if pago.estado == "comprobado":
+        raise ErrorFinanzas("Ese pago ya estaba comprobado.")
+
+    fila = _fila_del_pago(sesion, pago)
+    pago.estado = "comprobado"
+    pago.validado_por_id = quien.id if quien else None
+    pago.fecha_validacion = ahora()
+    # Lo pagado cubre primero la cuota; lo que sobra, a los huéspedes en orden
+    for huesped in fila.huespedes_cubiertos:
+        huesped.pagado = True
+    _anotar(sesion, quien, "comprobar_pago", "pagos", pago.id, f"Q{pago.monto_pagado} comprobado")
+    sesion.commit()
+    return pago
+
+
+def marcar_huesped_pagado(
+    sesion: Session,
+    huesped_id: int,
+    metodo: str,
+    boleta: str | None,
+    imagen: bytes | None,
+    quien: Integrante | None,
+) -> Huesped:
+    """Huéspedes sin anfitrión: pagan directo, en un solo paso."""
+    huesped = sesion.get(Huesped, huesped_id)
+    if huesped is None:
+        raise ErrorFinanzas("Ese huésped no existe.")
+    _exigir_mes_abierto_para_cambios(sesion, huesped.mes)
+    if huesped.anulado:
+        raise ErrorFinanzas("Ese huésped está anulado.")
+    if huesped.pagado:
+        raise ErrorFinanzas("Ese huésped ya estaba pagado.")
+    if huesped.anfitrion_id is not None and fila_de(sesion, huesped.mes, huesped.anfitrion_id):
+        raise ErrorFinanzas("Ese huésped tiene anfitrión: se paga junto con la cuota del anfitrión.")
+    boleta = _revisar_metodo_y_boleta(metodo, boleta, imagen)
+    comprobante = _guardar_imagen(sesion, imagen, quien)
+
+    huesped.pagado = True
+    huesped.metodo = metodo
+    huesped.boleta = boleta
+    huesped.comprobante_id = comprobante.id if comprobante else None
+    huesped.pagado_validado_por_id = quien.id if quien else None
+    huesped.fecha_pago = ahora()
+    _anotar(
+        sesion, quien, "huesped_pagado", "huespedes", huesped.id,
+        f"{huesped.nombre_huesped}: Q{huesped.monto} en {METODOS[metodo]}",
+    )
     sesion.commit()
     return huesped
 
@@ -259,6 +447,36 @@ class FilaIntegrante:
     @property
     def total(self) -> Decimal:
         return self.pago.monto_esperado + self.total_huespedes
+
+    @property
+    def pagado(self) -> Decimal:
+        """Lo que ya entregó (recibido o comprobado)."""
+        return CERO if self.pago.estado == "pendiente" else self.pago.monto_pagado
+
+    @property
+    def saldo(self) -> Decimal:
+        return self.total - self.pagado
+
+    @property
+    def cuota_cubierta(self) -> Decimal:
+        """Lo pagado cubre primero la cuota."""
+        return min(self.pagado, self.pago.monto_esperado)
+
+    @property
+    def huespedes_cubierto(self) -> Decimal:
+        return self.pagado - self.cuota_cubierta
+
+    @property
+    def huespedes_cubiertos(self) -> list[Huesped]:
+        """Huéspedes que alcanzan a pagarse completos, en el orden en que se registraron."""
+        disponible = self.huespedes_cubierto
+        cubiertos = []
+        for huesped in self.huespedes_vigentes:
+            if huesped.monto > disponible:
+                break
+            cubiertos.append(huesped)
+            disponible -= huesped.monto
+        return cubiertos
 
 
 @dataclass
@@ -291,6 +509,23 @@ class ResumenMes:
     @property
     def total(self) -> Decimal:
         return self.total_cuotas + self.total_huespedes
+
+    def _directos_pagados(self) -> Decimal:
+        return sum((h.monto for h in self.sin_anfitrion if h.pagado and not h.anulado), CERO)
+
+    @property
+    def total_recibido(self) -> Decimal:
+        """Recibido o comprobado (el dinero ya llegó)."""
+        return sum((f.pagado for f in self.filas), CERO) + self._directos_pagados()
+
+    @property
+    def total_comprobado(self) -> Decimal:
+        cuotas = sum((f.pagado for f in self.filas if f.pago.estado == "comprobado"), CERO)
+        return cuotas + self._directos_pagados()
+
+    @property
+    def por_cobrar(self) -> Decimal:
+        return self.total - self.total_recibido
 
 
 def resumen_mes(sesion: Session, mes: str) -> ResumenMes:
