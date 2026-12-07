@@ -135,7 +135,7 @@ def anular_recibo(sesion: Session, recibo_id: int, motivo: str, quien: Integrant
     motivo = (motivo or "").strip()
     if not motivo:
         raise ErrorRecibo("Escribe el motivo para anular el recibo.")
-    mes = recibo.pago.mes if recibo.pago else recibo.huesped.mes
+    mes = _mes_del_recibo(recibo)
     if mes_cerrado(sesion, mes):
         raise ErrorRecibo(f"El mes de {nombre_mes(mes)} ya está cerrado y no acepta cambios.")
 
@@ -227,3 +227,75 @@ def pdf_del_recibo(recibo: Recibo) -> bytes:
 
     html = plantillas.get_template("recibo_pdf.html").render(**datos_del_recibo(recibo))
     return HTML(string=html).write_pdf()
+
+
+# --- WhatsApp (S2-04, HU-07) ---
+
+
+def telefono_whatsapp(telefono: str | None) -> str | None:
+    """'47574839' -> '50247574839'. Devuelve None si no es un número de Guatemala válido."""
+    digitos = "".join(c for c in (telefono or "") if c.isdigit())
+    if len(digitos) == 11 and digitos.startswith("502"):
+        digitos = digitos[3:]
+    return f"502{digitos}" if len(digitos) == 8 else None
+
+
+def _mes_del_recibo(recibo: Recibo) -> str:
+    return recibo.pago.mes if recibo.pago else recibo.huesped.mes
+
+
+def mensaje_whatsapp(recibo: Recibo) -> str:
+    """Hola, Luis. Te comparto tu recibo No. 0012 del Colectivo Ajkem Na'oj por Q260.00
+    (cuota y huéspedes de diciembre 2026). ¡Gracias!"""
+    from app.finanzas_mes import nombre_mes
+
+    mes = nombre_mes(_mes_del_recibo(recibo))
+    if recibo.huesped_id:
+        motivo = f"hospedaje de {mes}"
+    else:
+        textos = [texto for texto, _ in json.loads(recibo.conceptos)]
+        partes = []
+        if any(t.startswith("Cuota") for t in textos):
+            partes.append("cuota")
+        if any(t.startswith("Huéspedes") for t in textos):
+            partes.append("huéspedes")
+        motivo = f"{' y '.join(partes) or 'pago'} de {mes}"
+    primer_nombre = (recibo.recibido_de.split() or [""])[0]
+    return (
+        f"Hola, {primer_nombre}. Te comparto tu recibo No. {numero_con_ceros(recibo.numero)} "
+        f"del Colectivo Ajkem Na'oj por Q{recibo.monto:,.2f} ({motivo}). ¡Gracias!"
+    )
+
+
+def enlace_whatsapp(recibo: Recibo) -> str:
+    """Enlace wa.me con el mensaje. Sin teléfono, WhatsApp pide elegir el contacto."""
+    from urllib.parse import quote
+
+    telefono = None
+    if recibo.pago:
+        telefono = telefono_whatsapp(recibo.pago.integrante.telefono)
+    return f"https://wa.me/{telefono or ''}?text={quote(mensaje_whatsapp(recibo))}"
+
+
+def marcar_enviado(sesion: Session, recibo_id: int, medio: str, quien: Integrante | None) -> Recibo:
+    """Marca el recibo como enviado por WhatsApp (se puede reenviar)."""
+    recibo = sesion.get(Recibo, recibo_id)
+    if recibo is None:
+        raise ErrorRecibo("Ese recibo no existe.")
+    if recibo.anulado:
+        raise ErrorRecibo("Un recibo anulado no se envía.")
+    reenvio = recibo.enviado_whatsapp
+    recibo.enviado_whatsapp = True
+    recibo.fecha_envio = ahora()
+    forma = "compartiendo el PDF" if medio == "compartir" else "con el enlace de WhatsApp"
+    sesion.add(
+        Bitacora(
+            integrante_id=quien.id if quien else None,
+            accion="enviar_whatsapp",
+            tabla="recibos",
+            registro_id=recibo.id,
+            detalle=f"{'Reenvío' if reenvio else 'Envío'} del recibo {numero_con_ceros(recibo.numero)} {forma}",
+        )
+    )
+    sesion.commit()
+    return recibo

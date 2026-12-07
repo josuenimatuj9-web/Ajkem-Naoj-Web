@@ -26,10 +26,26 @@ from app.finanzas_mes import (
 )
 from app.comprobantes import TAMANO_MAXIMO
 from app.modelos import Comprobante, Huesped, Pago, Recibo
-from app.recibos import ErrorRecibo, anular_recibo, numero_con_ceros, pdf_del_recibo
+from app.plantillas import plantillas
+from app.recibos import (
+    ErrorRecibo,
+    _mes_del_recibo,
+    anular_recibo,
+    enlace_whatsapp,
+    marcar_enviado,
+    mensaje_whatsapp,
+    numero_con_ceros,
+    pdf_del_recibo,
+    telefono_whatsapp,
+)
 from app.plantillas import pagina
 
 router = APIRouter(prefix="/finanzas")
+
+# Para armar los botones de WhatsApp en la pantalla del mes
+plantillas.env.globals["enlace_whatsapp"] = enlace_whatsapp
+plantillas.env.globals["mensaje_whatsapp"] = mensaje_whatsapp
+plantillas.env.globals["telefono_valido"] = lambda telefono: telefono_whatsapp(telefono) is not None
 
 # Mensajes de éxito por código (no se pone texto libre en la dirección)
 AVISOS = {
@@ -299,14 +315,11 @@ def ver_comprobante(
     )
 
 
-def _mes_del_recibo(recibo: Recibo) -> str:
-    return recibo.pago.mes if recibo.pago else recibo.huesped.mes
-
-
 @router.get("/recibos/{recibo_id}/pdf")
 def descargar_recibo(
     recibo_id: int,
     request: Request,
+    descargar: bool = False,
     visitante: Visitante = Depends(visitante_de_finanzas),
     sesion: Session = Depends(obtener_sesion),
 ):
@@ -318,8 +331,8 @@ def descargar_recibo(
         content=pdf_del_recibo(recibo),
         media_type="application/pdf",
         headers={
-            # "inline": se abre en el navegador; desde ahí se puede descargar o compartir
-            "Content-Disposition": f'inline; filename="{nombre}"',
+            # "inline": se abre en el navegador; "attachment": se descarga directo
+            "Content-Disposition": f'{"attachment" if descargar else "inline"}; filename="{nombre}"',
             "Cache-Control": "private, no-store",
         },
     )
@@ -343,3 +356,19 @@ def anular_un_recibo(
         sesion.rollback()
         return _mostrar_mes(request, sesion, visitante, mes, error=str(error))
     return _volver(mes, "recibo_anulado")
+
+
+@router.post("/recibos/{recibo_id}/enviado")
+def enviado(
+    recibo_id: int,
+    medio: Annotated[str, Form()] = "enlace",
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    """Lo llama el botón de WhatsApp: marca el recibo como enviado."""
+    try:
+        marcar_enviado(sesion, recibo_id, medio, visitante.integrante)
+    except ErrorRecibo as error:
+        sesion.rollback()
+        return Response(content=str(error), status_code=400, media_type="text/plain; charset=utf-8")
+    return Response(status_code=204)

@@ -7,6 +7,7 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
 from app.autenticacion import Visitante
+from app.config import AVISO_ENTORNO
 
 CARPETA_PLANTILLAS = Path(__file__).resolve().parent / "templates"
 
@@ -21,6 +22,7 @@ def quetzales(monto: Decimal | None) -> str:
 
 
 plantillas.env.filters["quetzales"] = quetzales
+plantillas.env.globals["aviso_entorno"] = AVISO_ENTORNO
 
 
 def pagina(

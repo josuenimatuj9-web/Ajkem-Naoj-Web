@@ -38,3 +38,6 @@ URL_PUBLICA = os.getenv("URL_PUBLICA", "http://127.0.0.1:8000").rstrip("/")
 
 # Lo que dice el campo "Lugar" del recibo
 LUGAR_RECIBO = os.getenv("LUGAR_RECIBO", "Colectivo de Estudiantes Ajkem Na'oj")
+
+# Si tiene texto, se muestra una franja amarilla arriba (por ejemplo "BASE DE PRUEBAS")
+AVISO_ENTORNO = os.getenv("AVISO_ENTORNO", "")

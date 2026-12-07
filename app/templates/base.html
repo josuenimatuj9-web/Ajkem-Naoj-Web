@@ -90,6 +90,11 @@
   {% block estilos %}{% endblock %}
 </head>
 <body>
+  {% if aviso_entorno %}
+    <div style="background: #f5c518; color: #1f2933; text-align: center; font-weight: 700; padding: 0.35rem;">
+      ⚠ {{ aviso_entorno }} — los cambios aquí no afectan la base real
+    </div>
+  {% endif %}
   <header>
     <h1><a href="/">Colectivo Ajkem Na'oj</a></h1>
     {% if visitante %}

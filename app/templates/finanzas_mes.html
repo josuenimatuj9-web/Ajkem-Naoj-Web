@@ -67,6 +67,8 @@
   .vista-previa { max-width: 100%; max-height: 180px; margin-top: 0.4rem; border: 1px solid var(--borde); border-radius: 4px; }
   .acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
   .acciones form { margin: 0; }
+  .acciones button { margin-top: 0.4rem; }
+  button.whatsapp { background: #1f8a4c; }
   .nota { font-size: 0.85rem; color: var(--suave); margin: 0.15rem 0; }
   ul.huespedes { list-style: none; padding: 0; margin: 0.25rem 0; font-size: 0.9rem; }
   ul.huespedes li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; }
@@ -120,6 +122,57 @@
   }
   document.addEventListener("DOMContentLoaded", reabrirFilas);
   document.addEventListener("htmx:afterSettle", reabrirFilas);
+
+  // --- WhatsApp ---
+  function recargarMes() {
+    if (window.htmx) {
+      htmx.ajax("GET", location.pathname, { target: "#mes", select: "#mes", swap: "outerHTML" });
+    }
+  }
+  function marcarEnviado(reciboId, medio) {
+    const datos = new FormData();
+    datos.append("medio", medio);
+    return fetch(`/finanzas/recibos/${reciboId}/enviado`, { method: "POST", body: datos })
+      .then((r) => { if (r.ok) recargarMes(); });
+  }
+  // El botón "Compartir PDF" solo aparece si el teléfono puede compartir archivos
+  function mostrarCompartir() {
+    const prueba = new File([""], "prueba.pdf", { type: "application/pdf" });
+    const puede = navigator.canShare && navigator.canShare({ files: [prueba] });
+    document.querySelectorAll("[data-compartir]").forEach((b) => { b.hidden = !puede; });
+  }
+  document.addEventListener("DOMContentLoaded", mostrarCompartir);
+  document.addEventListener("htmx:afterSettle", mostrarCompartir);
+
+  document.addEventListener("click", async (evento) => {
+    const enviar = evento.target.closest("[data-whatsapp]");
+    if (enviar) {
+      // 1) Abrir el chat (primero, para que el navegador no lo bloquee)
+      window.open(enviar.dataset.enlace, "_blank", "noopener");
+      // 2) Descargar el PDF para adjuntarlo en el chat
+      const enlace = document.createElement("a");
+      enlace.href = `/finanzas/recibos/${enviar.dataset.recibo}/pdf?descargar=true`;
+      enlace.download = `recibo-${enviar.dataset.numero}.pdf`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      // 3) Marcarlo como enviado
+      marcarEnviado(enviar.dataset.recibo, "enlace");
+      return;
+    }
+    const compartir = evento.target.closest("[data-compartir]");
+    if (compartir) {
+      try {
+        const respuesta = await fetch(`/finanzas/recibos/${compartir.dataset.recibo}/pdf`);
+        const archivo = new File([await respuesta.blob()], `recibo-${compartir.dataset.numero}.pdf`, { type: "application/pdf" });
+        await navigator.share({ files: [archivo], text: compartir.dataset.mensaje });
+        marcarEnviado(compartir.dataset.recibo, "compartir");
+      } catch (error) {
+        // Si la persona cierra el menú de compartir, no se marca como enviado
+        if (error.name !== "AbortError") alert("No se pudo compartir el PDF. Usa el botón «Enviar por WhatsApp».");
+      }
+    }
+  });
 
   document.addEventListener("paste", (evento) => {
     const formulario = evento.target.closest && evento.target.closest("form");
@@ -184,7 +237,23 @@
       <p class="pago-info">
         <strong>Recibo No. {{ "%04d" | format(r.numero) }}</strong>
         · <a href="/finanzas/recibos/{{ r.id }}/pdf" target="_blank" rel="noopener">Ver / descargar PDF</a>
+        {% if r.enviado_whatsapp %}<br><span class="estado comprobado">Enviado por WhatsApp el {{ r.fecha_envio.strftime("%d/%m a las %H:%M") }}</span>{% endif %}
       </p>
+      <div class="acciones">
+        <button type="button" class="whatsapp" data-whatsapp
+                data-recibo="{{ r.id }}" data-numero="{{ '%04d' | format(r.numero) }}"
+                data-enlace="{{ enlace_whatsapp(r) }}">
+          {{ "Reenviar" if r.enviado_whatsapp else "Enviar" }} por WhatsApp
+        </button>
+        <button type="button" class="secundario" data-compartir hidden
+                data-recibo="{{ r.id }}" data-numero="{{ '%04d' | format(r.numero) }}"
+                data-mensaje="{{ mensaje_whatsapp(r) }}">
+          Compartir PDF
+        </button>
+      </div>
+      {% if r.pago and not telefono_valido(r.pago.integrante.telefono) %}
+        <p class="nota">No hay un teléfono válido guardado: WhatsApp te pedirá elegir el contacto.</p>
+      {% endif %}
       {% if not cerrado %}
         <details>
           <summary>Anular recibo No. {{ "%04d" | format(r.numero) }}</summary>
