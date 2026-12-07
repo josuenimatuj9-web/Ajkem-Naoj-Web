@@ -153,11 +153,18 @@ class Recibo(Base):
 
 
 class Deposito(Base):
-    """Depósitos de ingreso y de llaves, para saber cuánto devolver al salir."""
+    """Depósitos de ingreso y de llaves, para saber cuánto devolver al salir.
+
+    El dinero del depósito cuenta como ingreso del mes en que se paga (mes).
+    Al devolverlo se crea un egreso "Devolución de depósito" en el mes de la devolución.
+    """
 
     __tablename__ = "depositos"
     __table_args__ = (
         CheckConstraint("concepto IN ('ingreso', 'llaves')", name="concepto_valido"),
+        CheckConstraint(
+            "metodo IS NULL OR metodo IN ('deposito', 'efectivo')", name="metodo_valido"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -165,14 +172,22 @@ class Deposito(Base):
     concepto: Mapped[str] = mapped_column(String(20))
     monto: Mapped[Monto]
     fecha: Mapped[date]
+    mes: Mapped[Mes] = mapped_column(default="")  # mes en que entra el dinero (cuadre)
+    metodo: Mapped[str | None] = mapped_column(String(20))
+    registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
     devuelto: Mapped[bool] = mapped_column(default=False)
     fecha_devolucion: Mapped[date | None]
+    monto_devuelto: Mapped[Monto | None] = mapped_column(nullable=True)
+    # Un depósito mal registrado se anula: queda guardado pero no cuenta
+    anulado: Mapped[bool] = mapped_column(default=False)
+    motivo_anulacion: Mapped[str | None] = mapped_column(Text)
 
-    integrante: Mapped[Integrante] = relationship()
+    integrante: Mapped[Integrante] = relationship(foreign_keys=[integrante_id])
+    registrado_por: Mapped[Integrante | None] = relationship(foreign_keys=[registrado_por_id])
 
 
 class Egreso(Base):
-    """Gastos del mes por categoría."""
+    """Gastos del mes por categoría (como el acta del cuadre)."""
 
     __tablename__ = "egresos"
     __table_args__ = (
@@ -180,18 +195,35 @@ class Egreso(Base):
             "categoria IN ('servicios', 'infraestructura', 'proyectos', 'devolucion_deposito')",
             name="categoria_valida",
         ),
+        CheckConstraint(
+            "servicio IS NULL OR servicio IN "
+            "('energia', 'agua', 'basura', 'internet', 'tarjeta_debito')",
+            name="servicio_valido",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     mes: Mapped[Mes]
     categoria: Mapped[str] = mapped_column(String(30))
+    # Solo en Servicios: energia, agua, basura, internet, tarjeta_debito
+    servicio: Mapped[str | None] = mapped_column(String(30))
     concepto: Mapped[str] = mapped_column(String(200))
     monto: Mapped[Monto]
     fecha: Mapped[date]
-    comprobante: Mapped[str | None] = mapped_column(String(255))  # ruta del archivo, opcional
+    comprobante: Mapped[str | None] = mapped_column(String(255))  # ya no se usa (ver comprobante_id)
+    comprobante_id: Mapped[int | None] = mapped_column(ForeignKey("comprobantes.id"))
     registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    # Si es la devolución de un depósito, cuál
+    deposito_id: Mapped[int | None] = mapped_column(ForeignKey("depositos.id"))
+    # Un egreso mal registrado se anula: queda guardado pero no suma
+    anulado: Mapped[bool] = mapped_column(default=False)
+    motivo_anulacion: Mapped[str | None] = mapped_column(Text)
+    anulado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
 
-    registrado_por: Mapped[Integrante | None] = relationship()
+    registrado_por: Mapped[Integrante | None] = relationship(foreign_keys=[registrado_por_id])
+    anulado_por: Mapped[Integrante | None] = relationship(foreign_keys=[anulado_por_id])
+    comprobante_archivo: Mapped[Comprobante | None] = relationship()
+    deposito: Mapped[Deposito | None] = relationship()
 
 
 class CierreMes(Base):

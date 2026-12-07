@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block titulo %}Egresos · {{ titulo_mes }} · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}{% include "_estilos_finanzas.html" %}{% endblock %}
+
+{% block contenido %}
+{% set pestana = "egresos" %}{% set mes_pestana = resumen.mes %}{% include "_pestanas_finanzas.html" %}
+<div id="egresos">
+  <div class="navegar-mes">
+    <a href="/finanzas/egresos/{{ mes_anterior }}" aria-label="Mes anterior">← Anterior</a>
+    <h2>Egresos de {{ titulo_mes }}</h2>
+    <a href="/finanzas/egresos/{{ mes_siguiente }}" aria-label="Mes siguiente">Siguiente →</a>
+  </div>
+
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+  {% if resumen.cerrado %}<p class="mensaje">Este mes está cerrado: solo se puede consultar.</p>{% endif %}
+
+  <div class="resumen">
+    {% for grupo in resumen.grupos %}
+      <div><span>{{ grupo.nombre }}</span><strong>{{ grupo.total | quetzales }}</strong></div>
+    {% endfor %}
+    <div><span>Total de egresos</span><strong>{{ resumen.total | quetzales }}</strong></div>
+  </div>
+
+  {% if not resumen.cerrado %}
+    <details class="seccion" style="margin-bottom: 1rem" {{ "open" if error }}>
+      <summary>Agregar egreso</summary>
+      <form method="post" action="/finanzas/egresos/{{ resumen.mes }}/nuevo" enctype="multipart/form-data"
+            hx-post="/finanzas/egresos/{{ resumen.mes }}/nuevo" hx-encoding="multipart/form-data"
+            hx-target="#egresos" hx-select="#egresos" hx-swap="outerHTML">
+        <label>Categoría
+          <select name="categoria" required data-categoria>
+            {% for clave, nombre in categorias.items() if clave != "devolucion_deposito" %}
+              <option value="{{ clave }}">{{ nombre }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label data-solo-servicios>Servicio
+          <select name="servicio">
+            {% for clave, nombre in servicios.items() %}
+              <option value="{{ clave }}">{{ nombre }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Concepto <span class="suave" data-solo-servicios>(opcional en Servicios)</span>
+          <input type="text" name="concepto" maxlength="200" placeholder="Ej.: Materiales para reparación">
+        </label>
+        <label>Monto (Q)
+          <input type="text" name="monto" required inputmode="decimal" placeholder="0.00">
+        </label>
+        <label>Fecha de pago
+          <input type="date" name="fecha" required value="{{ hoy.isoformat() }}">
+        </label>
+        <label>Factura o comprobante (foto o PDF, opcional; puedes pegarla con Ctrl + V)
+          <input type="file" name="imagen" accept="image/*,application/pdf" data-pegar id="imagen-egreso">
+        </label>
+        <img class="vista-previa" id="previa-egreso" alt="Vista previa del comprobante" hidden>
+        <p class="nota">Las devoluciones de depósito se registran en la pestaña «Depósitos».</p>
+        <button type="submit">Agregar egreso</button>
+      </form>
+    </details>
+  {% endif %}
+
+  <div class="tabla-mes">
+    <div class="celdas cuatro encabezado" aria-hidden="true">
+      <span class="opcional">Fecha</span>
+      <span>Concepto</span>
+      <span class="opcional">Detalle</span>
+      <span class="num">Monto</span>
+    </div>
+    {% for grupo in resumen.grupos %}
+      <div class="grupo"><span>{{ grupo.nombre }}</span><span class="num">{{ grupo.total | quetzales }}</span></div>
+      {% for e in grupo.egresos %}
+        <details class="fila" id="egreso-{{ e.id }}">
+          <summary class="celdas cuatro {{ 'anulado' if e.anulado }}">
+            <span class="opcional">{{ e.fecha.strftime("%d/%m/%Y") }}</span>
+            <span class="nombre">{{ e.concepto }}</span>
+            <span class="opcional">{{ servicios.get(e.servicio, "") if e.servicio else ("Anulado" if e.anulado else "") }}</span>
+            <span class="num">{{ e.monto | quetzales }}</span>
+          </summary>
+          <div class="detalle">
+            <div>
+              <p class="pago-info">
+                Fecha de pago: {{ e.fecha.strftime("%d/%m/%Y") }}<br>
+                Registró: {{ e.registrado_por.nombre if e.registrado_por else "—" }}
+                {% if e.comprobante_id %}<br><a href="/finanzas/comprobantes/{{ e.comprobante_id }}" target="_blank" rel="noopener">Ver comprobante</a>{% endif %}
+                {% if e.deposito %}<br>Devolución del depósito de {{ e.deposito.integrante.nombre }} (pagado el {{ e.deposito.fecha.strftime("%d/%m/%Y") }} por {{ e.deposito.monto | quetzales }}){% endif %}
+                {% if e.anulado %}<br><strong>Anulado:</strong> {{ e.motivo_anulacion }}{% if e.anulado_por %} ({{ e.anulado_por.nombre }}){% endif %}{% endif %}
+              </p>
+            </div>
+            {% if not e.anulado and not resumen.cerrado %}
+              <div>
+                <details>
+                  <summary>Anular egreso</summary>
+                  <form method="post" action="/finanzas/egresos/{{ e.id }}/anular"
+                        hx-post="/finanzas/egresos/{{ e.id }}/anular" hx-target="#egresos" hx-select="#egresos" hx-swap="outerHTML">
+                    <label>Motivo
+                      <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: monto equivocado">
+                    </label>
+                    {% if e.deposito %}<p class="nota">El depósito volverá a quedar vigente.</p>{% endif %}
+                    <button type="submit" class="secundario">Anular</button>
+                  </form>
+                </details>
+              </div>
+            {% endif %}
+          </div>
+        </details>
+      {% else %}
+        <p class="nota" style="padding: 0.3rem 0.75rem">Sin egresos.</p>
+      {% endfor %}
+    {% endfor %}
+    <div class="celdas cuatro pie">
+      <span class="opcional"></span>
+      <span>Suma de egresos</span>
+      <span class="opcional"></span>
+      <span class="num">{{ resumen.total | quetzales }}</span>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block guiones %}
+<script>
+  // Mostrar "Servicio" solo cuando la categoría es Servicios
+  function ajustarCategoria() {
+    const selector = document.querySelector("[data-categoria]");
+    if (!selector) return;
+    const esServicios = selector.value === "servicios";
+    document.querySelectorAll("[data-solo-servicios]").forEach((e) => { e.hidden = !esServicios; });
+  }
+  document.addEventListener("change", (evento) => {
+    if (evento.target.matches("[data-categoria]")) ajustarCategoria();
+    if (evento.target.matches("input[data-pegar]")) mostrarPrevia(evento.target);
+  });
+  document.addEventListener("DOMContentLoaded", ajustarCategoria);
+  document.addEventListener("htmx:afterSettle", ajustarCategoria);
+
+  // Vista previa y pegar con Ctrl + V
+  function mostrarPrevia(entrada) {
+    const previa = document.getElementById(entrada.id.replace("imagen-", "previa-"));
+    if (!previa) return;
+    const archivo = entrada.files && entrada.files[0];
+    const esImagen = archivo && archivo.type.startsWith("image/");
+    previa.hidden = !esImagen;
+    if (esImagen) previa.src = URL.createObjectURL(archivo);
+  }
+  document.addEventListener("paste", (evento) => {
+    const formulario = evento.target.closest && evento.target.closest("form");
+    const entrada = formulario && formulario.querySelector("input[data-pegar]");
+    const archivo = [...(evento.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+    if (!entrada || !archivo) return;
+    evento.preventDefault();
+    const lista = new DataTransfer();
+    lista.items.add(archivo);
+    entrada.files = lista.files;
+    mostrarPrevia(entrada);
+  });
+</script>
+{% endblock %}

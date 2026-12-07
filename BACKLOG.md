@@ -10,7 +10,7 @@
 | S2-02 | 2 | Recibido y comprobado con método, boleta y quién validó | HU-05 | Hecho |
 | S2-03 | 2 | Recibo PDF con el machote, sello, número y código | HU-06 | Hecho |
 | S2-04 | 2 | Botón de WhatsApp y marca de enviado | HU-07 | Hecho |
-| S3-01 | 3 | Registro de egresos por categoría y depósitos | HU-08 | Pendiente |
+| S3-01 | 3 | Registro de egresos por categoría y depósitos | HU-08 | Hecho |
 | S3-02 | 3 | Pagos atrasados con y sin mora | HU-12 | Pendiente |
 | S3-03 | 3 | Cuadre automático, conciliación, cierre y PDF; prueba con julio | HU-09, HU-10 | Pendiente |
 | S4-01 | 4 | Panel de coordinación: usuarios, comisiones, relevo, tarifas y bitácora (solo lectura, con filtros por mes y acción) | HU-02, HU-03, HU-11 | Pendiente |

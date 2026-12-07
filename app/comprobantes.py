@@ -42,3 +42,20 @@ def preparar_imagen(datos: bytes) -> tuple[bytes, str]:
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
         raise ImagenInvalida("Solo se aceptan imágenes (JPG, PNG o captura de pantalla).") from None
     return salida.getvalue(), "image/jpeg"
+
+
+def preparar_comprobante(datos: bytes) -> tuple[bytes, str]:
+    """Acepta una imagen (se achica y se limpia) o un PDF (se guarda tal cual).
+
+    Los PDF sirven para facturas electrónicas (FEL) y boletas del banco.
+    """
+    if datos and datos[:5] == b"%PDF-":
+        if len(datos) > TAMANO_MAXIMO:
+            raise ImagenInvalida("El archivo pesa más de 10 MB.")
+        return datos, "application/pdf"
+    try:
+        return preparar_imagen(datos)
+    except ImagenInvalida as error:
+        if "Solo se aceptan" in str(error):
+            raise ImagenInvalida("Solo se aceptan imágenes (JPG, PNG o captura de pantalla) o PDF.") from None
+        raise

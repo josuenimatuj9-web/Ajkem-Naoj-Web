@@ -20,7 +20,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.comprobantes import ImagenInvalida, preparar_imagen
+from app.comprobantes import ImagenInvalida, preparar_comprobante
 from app.modelos import Bitacora, CierreMes, Comprobante, Huesped, Integrante, Pago, Tarifa
 from app.modelos.tipos import ahora
 from app.recibos import emitir_recibo_de_huesped, emitir_recibo_de_pago
@@ -257,11 +257,12 @@ def anular_huesped(sesion: Session, huesped_id: int, motivo: str, quien: Integra
 METODOS = {"deposito": "depósito", "efectivo": "efectivo"}
 
 
-def _guardar_imagen(sesion: Session, datos: bytes | None, quien: Integrante | None) -> Comprobante | None:
+def guardar_comprobante(sesion: Session, datos: bytes | None, quien: Integrante | None) -> Comprobante | None:
+    """Guarda la foto o el PDF dentro de la base (sin commit). Sin archivo devuelve None."""
     if not datos:
         return None
     try:
-        contenido, tipo = preparar_imagen(datos)
+        contenido, tipo = preparar_comprobante(datos)
     except ImagenInvalida as error:
         raise ErrorFinanzas(str(error)) from None
     comprobante = Comprobante(
@@ -317,7 +318,7 @@ def marcar_recibido(
     if monto > fila.total:
         raise ErrorFinanzas(f"El monto pagado no puede ser mayor que el total ({fila.total}).")
     boleta = _revisar_metodo_y_boleta(metodo, boleta, imagen)
-    comprobante = _guardar_imagen(sesion, imagen, quien)
+    comprobante = guardar_comprobante(sesion, imagen, quien)
 
     pago.monto_pagado = monto
     pago.metodo = metodo
@@ -410,7 +411,7 @@ def marcar_huesped_pagado(
     if huesped.anfitrion_id is not None and fila_de(sesion, huesped.mes, huesped.anfitrion_id):
         raise ErrorFinanzas("Ese huésped tiene anfitrión: se paga junto con la cuota del anfitrión.")
     boleta = _revisar_metodo_y_boleta(metodo, boleta, imagen)
-    comprobante = _guardar_imagen(sesion, imagen, quien)
+    comprobante = guardar_comprobante(sesion, imagen, quien)
 
     huesped.pagado = True
     huesped.metodo = metodo

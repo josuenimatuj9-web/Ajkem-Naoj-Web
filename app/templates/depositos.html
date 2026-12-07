@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block titulo %}Depósitos · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}{% include "_estilos_finanzas.html" %}{% endblock %}
+
+{% macro fila_deposito(d, vigente) %}
+  <details class="fila" id="deposito-{{ d.id }}">
+    <summary class="celdas cuatro {{ 'anulado' if d.anulado }}">
+      <span class="opcional">{{ d.fecha.strftime("%d/%m/%Y") }}</span>
+      <span class="nombre">{{ d.integrante.nombre }}</span>
+      <span class="opcional">{{ tipos[d.concepto] }}</span>
+      <span class="num">{{ d.monto | quetzales }}</span>
+    </summary>
+    <div class="detalle">
+      <div>
+        <p class="pago-info">
+          {{ tipos[d.concepto] }} · pagado el {{ d.fecha.strftime("%d/%m/%Y") }}
+          {% if d.metodo %}en {{ "depósito" if d.metodo == "deposito" else "efectivo" }}{% endif %}<br>
+          Cuenta como ingreso de {{ nombre_mes(d.mes) }}<br>
+          Registró: {{ d.registrado_por.nombre if d.registrado_por else "—" }}
+          {% if d.devuelto %}<br><strong>Devuelto</strong> el {{ d.fecha_devolucion.strftime("%d/%m/%Y") }}: {{ d.monto_devuelto | quetzales }}{% if d.monto_devuelto < d.monto %} de {{ d.monto | quetzales }}{% endif %}{% endif %}
+          {% if d.anulado %}<br><strong>Anulado:</strong> {{ d.motivo_anulacion }}{% endif %}
+        </p>
+      </div>
+      {% if vigente %}
+        <div>
+          <details>
+            <summary>Devolver</summary>
+            <form method="post" action="/finanzas/depositos/{{ d.id }}/devolver"
+                  hx-post="/finanzas/depositos/{{ d.id }}/devolver" hx-target="#depositos" hx-select="#depositos" hx-swap="outerHTML"
+                  hx-confirm="¿Devolver el depósito de {{ d.integrante.nombre }}? Se agregará el egreso en el mes de la fecha de devolución.">
+              <label>Monto a devolver (Q) — Finanzas decide si es completo o una parte
+                <input type="text" name="monto" required inputmode="decimal" value="{{ d.monto }}">
+              </label>
+              <label>Fecha de la devolución
+                <input type="date" name="fecha" required value="{{ hoy.isoformat() }}">
+              </label>
+              <button type="submit">Devolver</button>
+            </form>
+          </details>
+          <details>
+            <summary>Anular depósito</summary>
+            <form method="post" action="/finanzas/depositos/{{ d.id }}/anular"
+                  hx-post="/finanzas/depositos/{{ d.id }}/anular" hx-target="#depositos" hx-select="#depositos" hx-swap="outerHTML">
+              <label>Motivo
+                <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: se registró dos veces">
+              </label>
+              <button type="submit" class="secundario">Anular</button>
+            </form>
+          </details>
+        </div>
+      {% endif %}
+    </div>
+  </details>
+{% endmacro %}
+
+{% block contenido %}
+{% set pestana = "depositos" %}{% include "_pestanas_finanzas.html" %}
+<div id="depositos">
+  <h2>Depósitos de ingreso y de llaves</h2>
+
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+
+  <div class="resumen">
+    <div><span>Depósitos vigentes</span><strong>{{ resumen.vigentes | length }}</strong></div>
+    <div><span>Por devolver si todos salieran</span><strong>{{ resumen.total_vigente | quetzales }}</strong></div>
+  </div>
+
+  <details class="seccion" style="margin-bottom: 1rem" {{ "open" if error }}>
+    <summary>Registrar depósito</summary>
+    <form method="post" action="/finanzas/depositos/nuevo"
+          hx-post="/finanzas/depositos/nuevo" hx-target="#depositos" hx-select="#depositos" hx-swap="outerHTML">
+      <label>Integrante
+        <select name="integrante_id" required>
+          <option value="">— Elige —</option>
+          {% for i in integrantes %}<option value="{{ i.id }}">{{ i.nombre }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Tipo
+        <select name="concepto" required>
+          {% for clave, nombre in tipos.items() %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Monto (Q)
+        <input type="text" name="monto" required inputmode="decimal" placeholder="0.00">
+      </label>
+      <label>Fecha de pago
+        <input type="date" name="fecha" required value="{{ hoy.isoformat() }}">
+      </label>
+      <fieldset class="metodos" style="border: none; padding: 0;">
+        <legend class="suave" style="padding: 0;">Método</legend>
+        <label><input type="radio" name="metodo" value="deposito" required> Depósito</label>
+        <label><input type="radio" name="metodo" value="efectivo"> Efectivo</label>
+      </fieldset>
+      <p class="nota">El depósito cuenta como ingreso del mes de la fecha de pago.</p>
+      <button type="submit">Registrar depósito</button>
+    </form>
+  </details>
+
+  <div class="tabla-mes">
+    <div class="celdas cuatro encabezado" aria-hidden="true">
+      <span class="opcional">Fecha</span><span>Integrante</span><span class="opcional">Tipo</span><span class="num">Monto</span>
+    </div>
+    <div class="grupo"><span>Vigentes</span><span class="num">{{ resumen.total_vigente | quetzales }}</span></div>
+    {% for d in resumen.vigentes %}{{ fila_deposito(d, true) }}{% else %}<p class="nota" style="padding: 0.3rem 0.75rem">No hay depósitos vigentes.</p>{% endfor %}
+    {% if resumen.devueltos %}
+      <div class="grupo"><span>Devueltos</span><span></span></div>
+      {% for d in resumen.devueltos %}{{ fila_deposito(d, false) }}{% endfor %}
+    {% endif %}
+    {% if resumen.anulados %}
+      <div class="grupo"><span>Anulados</span><span></span></div>
+      {% for d in resumen.anulados %}{{ fila_deposito(d, false) }}{% endfor %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

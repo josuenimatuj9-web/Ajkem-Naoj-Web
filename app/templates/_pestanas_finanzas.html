@@ -1,0 +1,7 @@
+{# Pestañas de Finanzas: Mes | Egresos | Depósitos. Si se conoce el mes, se mantiene al cambiar de pestaña. #}
+{% set m = mes_pestana | default("") %}
+<nav class="pestanas" aria-label="Secciones de Finanzas">
+  <a href="{{ '/finanzas/mes/' ~ m if m else '/finanzas' }}" class="{{ 'activa' if pestana == 'mes' }}">Mes</a>
+  <a href="{{ '/finanzas/egresos/' ~ m if m else '/finanzas/egresos' }}" class="{{ 'activa' if pestana == 'egresos' }}">Egresos</a>
+  <a href="/finanzas/depositos" class="{{ 'activa' if pestana == 'depositos' }}">Depósitos</a>
+</nav>
