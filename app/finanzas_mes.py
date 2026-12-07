@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.comprobantes import ImagenInvalida, preparar_imagen
 from app.modelos import Bitacora, CierreMes, Comprobante, Huesped, Integrante, Pago, Tarifa
 from app.modelos.tipos import ahora
+from app.recibos import emitir_recibo_de_huesped, emitir_recibo_de_pago
 
 CERO = Decimal("0.00")
 FORMATO_MES = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -383,6 +384,8 @@ def comprobar_pago(sesion: Session, pago_id: int, quien: Integrante | None) -> P
     for huesped in fila.huespedes_cubiertos:
         huesped.pagado = True
     _anotar(sesion, quien, "comprobar_pago", "pagos", pago.id, f"Q{pago.monto_pagado} comprobado")
+    # HU-06: al comprobar se genera el recibo
+    emitir_recibo_de_pago(sesion, fila, quien)
     sesion.commit()
     return pago
 
@@ -419,6 +422,7 @@ def marcar_huesped_pagado(
         sesion, quien, "huesped_pagado", "huespedes", huesped.id,
         f"{huesped.nombre_huesped}: Q{huesped.monto} en {METODOS[metodo]}",
     )
+    emitir_recibo_de_huesped(sesion, huesped, quien)
     sesion.commit()
     return huesped
 
@@ -447,6 +451,15 @@ class FilaIntegrante:
     @property
     def total(self) -> Decimal:
         return self.pago.monto_esperado + self.total_huespedes
+
+    @property
+    def recibo(self):
+        """El recibo vigente del pago (None si no hay o si todos están anulados)."""
+        return next((r for r in self.pago.recibos if not r.anulado), None)
+
+    @property
+    def recibos_anulados(self) -> list:
+        return [r for r in self.pago.recibos if r.anulado]
 
     @property
     def pagado(self) -> Decimal:

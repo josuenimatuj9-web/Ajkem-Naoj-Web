@@ -25,7 +25,8 @@ from app.finanzas_mes import (
     resumen_mes,
 )
 from app.comprobantes import TAMANO_MAXIMO
-from app.modelos import Comprobante, Huesped, Pago
+from app.modelos import Comprobante, Huesped, Pago, Recibo
+from app.recibos import ErrorRecibo, anular_recibo, numero_con_ceros, pdf_del_recibo
 from app.plantillas import pagina
 
 router = APIRouter(prefix="/finanzas")
@@ -39,8 +40,9 @@ AVISOS = {
     "cuota": "Cuota actualizada.",
     "recibido": "Pago marcado como recibido.",
     "deshecho": "Se deshizo el recibido; el pago volvió a pendiente.",
-    "comprobado": "Pago comprobado.",
-    "huesped_pagado": "Huésped marcado como pagado.",
+    "comprobado": "Pago comprobado y recibo emitido.",
+    "huesped_pagado": "Huésped marcado como pagado y recibo emitido.",
+    "recibo_anulado": "Recibo anulado. El pago volvió a «recibido»: corrígelo y compruébalo otra vez para emitir un recibo nuevo.",
 }
 
 
@@ -295,3 +297,49 @@ def ver_comprobante(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+def _mes_del_recibo(recibo: Recibo) -> str:
+    return recibo.pago.mes if recibo.pago else recibo.huesped.mes
+
+
+@router.get("/recibos/{recibo_id}/pdf")
+def descargar_recibo(
+    recibo_id: int,
+    request: Request,
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    recibo = sesion.get(Recibo, recibo_id)
+    if recibo is None:
+        return pagina(request, "no_encontrada.html", visitante, codigo=404)
+    nombre = f"recibo-{numero_con_ceros(recibo.numero)}{'-anulado' if recibo.anulado else ''}.pdf"
+    return Response(
+        content=pdf_del_recibo(recibo),
+        media_type="application/pdf",
+        headers={
+            # "inline": se abre en el navegador; desde ahí se puede descargar o compartir
+            "Content-Disposition": f'inline; filename="{nombre}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.post("/recibos/{recibo_id}/anular")
+def anular_un_recibo(
+    recibo_id: int,
+    request: Request,
+    motivo: Annotated[str, Form()] = "",
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    recibo = sesion.get(Recibo, recibo_id)
+    if recibo is None:
+        return pagina(request, "no_encontrada.html", visitante, codigo=404)
+    mes = _mes_del_recibo(recibo)
+    try:
+        anular_recibo(sesion, recibo_id, motivo, visitante.integrante)
+    except ErrorRecibo as error:
+        sesion.rollback()
+        return _mostrar_mes(request, sesion, visitante, mes, error=str(error))
+    return _volver(mes, "recibo_anulado")

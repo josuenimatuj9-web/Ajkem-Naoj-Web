@@ -27,3 +27,14 @@ SESION_SOLO_HTTPS = os.getenv("SESION_SOLO_HTTPS", "no").lower() in {"si", "sí"
 
 # Minutos sin usar el sistema antes de que la sesión venza
 MINUTOS_SESION = int(os.getenv("MINUTOS_SESION", "480"))
+
+# --- Recibos (S2-03) ---
+
+# Imagen del sello. Es privada (no va en Git): si falta, el recibo sale sin sello.
+SELLO_RUTA = RAIZ / os.getenv("SELLO_RUTA", "datos/sello.png")
+
+# Dirección pública del sistema, para verificar recibos con su código
+URL_PUBLICA = os.getenv("URL_PUBLICA", "http://127.0.0.1:8000").rstrip("/")
+
+# Lo que dice el campo "Lugar" del recibo
+LUGAR_RECIBO = os.getenv("LUGAR_RECIBO", "Colectivo de Estudiantes Ajkem Na'oj")

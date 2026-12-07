@@ -291,7 +291,7 @@ def test_flujo_completo_desde_la_pantalla(cliente, sesion, ana, luis):
     assert "Ver boleta" in respuesta.text
 
     respuesta = cliente.post(f"/finanzas/pagos/{pago_id}/comprobar")
-    assert "Pago comprobado." in respuesta.text
+    assert "Pago comprobado y recibo emitido." in respuesta.text
     assert "Comprobó: Persona ana.prueba" in respuesta.text
 
     comprobante_id = sesion.scalars(select(Pago.comprobante_id).where(Pago.id == pago_id)).one()

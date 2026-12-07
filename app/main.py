@@ -7,7 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.autenticacion import NoAutenticado, SinPermiso
 from app.config import CLAVE_SECRETA, MINUTOS_SESION, SESION_SOLO_HTTPS
 from app.plantillas import pagina
-from app.rutas import comisiones, finanzas, nucleo
+from app.rutas import comisiones, finanzas, nucleo, verificar
 
 app = FastAPI(title="Sistema del Colectivo Ajkem Na'oj")
 
@@ -24,6 +24,7 @@ app.add_middleware(
 app.include_router(nucleo.router)
 app.include_router(comisiones.router)
 app.include_router(finanzas.router)
+app.include_router(verificar.router)
 
 
 @app.exception_handler(NoAutenticado)

@@ -173,6 +173,35 @@
   {% if comprobante_id %} · <a href="/finanzas/comprobantes/{{ comprobante_id }}" target="_blank" rel="noopener">Ver boleta</a>{% endif %}
 {% endmacro %}
 
+{% macro recibos_de(recibos, cerrado) %}
+  {% for r in recibos %}
+    {% if r.anulado %}
+      <p class="pago-info anulado">
+        Recibo No. {{ "%04d" | format(r.numero) }} anulado: {{ r.motivo_anulacion }}
+        · <a href="/finanzas/recibos/{{ r.id }}/pdf" target="_blank" rel="noopener">ver</a>
+      </p>
+    {% else %}
+      <p class="pago-info">
+        <strong>Recibo No. {{ "%04d" | format(r.numero) }}</strong>
+        · <a href="/finanzas/recibos/{{ r.id }}/pdf" target="_blank" rel="noopener">Ver / descargar PDF</a>
+      </p>
+      {% if not cerrado %}
+        <details>
+          <summary>Anular recibo No. {{ "%04d" | format(r.numero) }}</summary>
+          <form method="post" action="/finanzas/recibos/{{ r.id }}/anular"
+                hx-post="/finanzas/recibos/{{ r.id }}/anular" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML"
+                hx-confirm="¿Anular el recibo No. {{ '%04d' | format(r.numero) }}? Queda guardado como anulado y el pago vuelve a «recibido».">
+            <label>Motivo
+              <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: el monto estaba equivocado">
+            </label>
+            <button type="submit" class="secundario">Anular recibo</button>
+          </form>
+        </details>
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+{% endmacro %}
+
 {% macro lista_huespedes(huespedes, cerrado, directo=false) %}
   {% if huespedes %}
   <ul class="huespedes">
@@ -192,6 +221,9 @@
           {{ info_pago(h.metodo, h.boleta, h.comprobante_id) }}
           {% if h.pagado_validado_por %}· validó {{ h.pagado_validado_por.nombre }} el {{ h.fecha_pago.strftime("%d/%m/%Y %H:%M") }}{% endif %}
         </li>
+      {% endif %}
+      {% if directo and h.recibos %}
+        <li style="display: block">{{ recibos_de(h.recibos, cerrado) }}</li>
       {% endif %}
       {% if directo and not h.pagado and not h.anulado and not cerrado %}
         <li>
@@ -314,6 +346,7 @@
                   {% if pago.estado == "comprobado" %}<br>Comprobó: {{ pago.validado_por.nombre if pago.validado_por else "—" }}{% if pago.fecha_validacion %}, {{ pago.fecha_validacion.strftime("%d/%m/%Y %H:%M") }}{% endif %}{% endif %}
                 </p>
               {% endif %}
+              {{ recibos_de(pago.recibos, resumen.cerrado) }}
             </div>
 
             {% if not resumen.cerrado %}
@@ -335,7 +368,7 @@
               {% elif pago.estado == "recibido" %}
                 <form method="post" action="/finanzas/pagos/{{ pago.id }}/comprobar"
                       hx-post="/finanzas/pagos/{{ pago.id }}/comprobar" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML"
-                      hx-confirm="¿Comprobar el pago de {{ fila.integrante.nombre }} por {{ fila.pagado | quetzales }}? Después ya no se puede deshacer.">
+                      hx-confirm="¿Comprobar el pago de {{ fila.integrante.nombre }} por {{ fila.pagado | quetzales }}? Se emitirá el recibo.">
                   <button type="submit" style="margin-top: 0">Comprobar</button>
                 </form>
                 <details>

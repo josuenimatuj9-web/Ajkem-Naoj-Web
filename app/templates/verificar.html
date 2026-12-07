@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block titulo %}Verificar recibo · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block contenido %}
+  <h2>Verificar un recibo</h2>
+  <form class="tarjeta" method="get" action="/verificar">
+    <label for="codigo">Código de verificación (está al pie del recibo)</label>
+    <input type="text" id="codigo" name="codigo" value="{{ codigo_buscado }}" placeholder="Ej.: K7Q2-9XM4"
+           autocapitalize="characters" autocomplete="off" required>
+    <button type="submit">Verificar</button>
+  </form>
+
+  {% if buscado %}
+    {% if recibo is none %}
+      <p class="error" role="alert">No existe ningún recibo con el código {{ codigo_buscado }}. Revisa que esté bien escrito.</p>
+    {% elif recibo.anulado %}
+      <p class="error" role="alert">El recibo No. {{ numero }} existe, pero fue <strong>ANULADO</strong> y ya no es válido.</p>
+    {% else %}
+      <div class="tarjeta" role="status" style="background: #fff; border: 1px solid var(--borde); border-radius: 8px; padding: 1rem; max-width: 420px; margin-top: 1rem;">
+        <p class="aviso">✔ Recibo válido</p>
+        <p>
+          No. {{ numero }}<br>
+          Fecha: {{ recibo.fecha.strftime("%d/%m/%Y") }}<br>
+          Monto: {{ recibo.monto | quetzales }}<br>
+          Recibido de: {{ iniciales }}
+        </p>
+      </div>
+    {% endif %}
+  {% endif %}
+{% endblock %}

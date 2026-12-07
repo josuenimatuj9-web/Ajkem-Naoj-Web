@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Recibo No. {{ numero }}</title>
+<style>
+  /* Media carta horizontal: caben 2 recibos por hoja al imprimir */
+  @page { size: 216mm 140mm; margin: 6mm; background: #5ccdb9; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Arial Narrow", "Liberation Sans Narrow", "DejaVu Sans Condensed", Arial, sans-serif;
+    color: #1d3250;
+    font-size: 11pt;
+  }
+  .recibo {
+    position: relative;
+    height: 128mm;
+    border: 0.6mm solid #1d3250;
+    border-radius: 5mm;
+    padding: 4mm 5mm 3mm;
+  }
+  .caja {
+    background: #fff;
+    border: 0.4mm solid #1d3250;
+    border-radius: 1.6mm;
+    padding: 1.2mm 2.5mm;
+  }
+  .etiqueta { font-size: 12pt; }
+  .valor { font-weight: bold; font-size: 12pt; }
+  table.fila { width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 2mm; }
+  table.fila td { vertical-align: middle; padding: 0; }
+  .titulo { font-size: 22pt; font-weight: bold; letter-spacing: 0.6mm; }
+  .por { font-size: 15pt; font-weight: bold; padding-right: 2mm; text-align: right; }
+  .fecha td.parte { text-align: center; width: 15mm; }
+  .fecha .chica { display: block; font-size: 7pt; letter-spacing: 0.2mm; }
+  .conceptos { min-height: 31mm; }
+  .conceptos table { width: 100%; border-collapse: collapse; margin-top: 0.5mm; }
+  .conceptos td { border-bottom: 0.25mm solid #1d3250; padding: 1mm 0 0.6mm; font-size: 11pt; }
+  .conceptos td.monto { text-align: right; white-space: nowrap; font-weight: bold; width: 32mm; }
+  .conceptos tr.vacia td { height: 6mm; }
+  .firmas { width: 100%; margin-top: 15mm; border-collapse: collapse; }
+  .firmas td { width: 50%; vertical-align: bottom; padding: 0 4mm; }
+  .linea-firma {
+    border-bottom: 0.3mm solid #1d3250;
+    min-height: 9mm;
+    text-align: center;
+    font-weight: bold;
+    position: relative;
+  }
+  .debajo { text-align: center; font-size: 9pt; margin-top: 0.6mm; }
+  .sello {
+    position: absolute;
+    right: 37mm;
+    bottom: 25mm;
+    width: 29mm;
+    transform: rotate(-9deg);
+    opacity: 0.9;
+  }
+  .sin-sello { position: absolute; right: 40mm; bottom: 20mm; font-size: 8pt; color: #9b1c1c; }
+  .pie {
+    position: absolute;
+    left: 5mm;
+    bottom: 1.3mm;
+    font-size: 7.5pt;
+  }
+  .anulado {
+    position: absolute;
+    top: 45mm;
+    left: 20mm;
+    font-size: 54pt;
+    font-weight: bold;
+    color: rgba(155, 28, 28, 0.55);
+    border: 1.5mm solid rgba(155, 28, 28, 0.55);
+    padding: 0 6mm;
+    transform: rotate(-18deg);
+  }
+</style>
+</head>
+<body>
+<div class="recibo">
+  <table class="fila">
+    <tr>
+      <td class="titulo" style="width: 42mm">RECIBO</td>
+      <td style="width: 60mm"><div class="caja"><span class="etiqueta">No.</span> <span class="valor">{{ numero }}</span></div></td>
+      <td class="por">POR</td>
+      <td style="width: 52mm"><div class="caja valor" style="text-align: right">{{ monto | quetzales }}</div></td>
+    </tr>
+  </table>
+
+  <table class="fila">
+    <tr>
+      <td style="padding-right: 3mm"><div class="caja"><span class="etiqueta">Lugar:</span> <span class="valor">{{ lugar }}</span></div></td>
+      <td style="width: 62mm">
+        <div class="caja">
+          <table class="fecha" style="width: 100%; border-collapse: collapse">
+            <tr>
+              <td class="etiqueta">Fecha</td>
+              <td class="parte"><span class="chica">DÍA</span><span class="valor">{{ fecha.strftime("%d") }}</span></td>
+              <td class="parte"><span class="chica">MES</span><span class="valor">{{ fecha.strftime("%m") }}</span></td>
+              <td class="parte"><span class="chica">AÑO</span><span class="valor">{{ fecha.strftime("%Y") }}</span></td>
+            </tr>
+          </table>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="caja" style="margin-bottom: 2mm"><span class="etiqueta">Recibí de:</span> <span class="valor">{{ recibo.recibido_de }}</span></div>
+  <div class="caja" style="margin-bottom: 2mm"><span class="etiqueta">La cantidad de:</span> <span class="valor">{{ monto_letras }}</span></div>
+
+  <div class="caja conceptos">
+    <span class="etiqueta">Por concepto de:</span>
+    <table>
+      {% for texto, valor in conceptos %}
+        <tr><td>{{ texto }}</td><td class="monto">{{ valor | quetzales }}</td></tr>
+      {% endfor %}
+      {% for _ in range(3 - conceptos | length) %}
+        <tr class="vacia"><td></td><td></td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <table class="firmas">
+    <tr>
+      <td>
+        <div class="linea-firma">{{ firma }}</div>
+        <div class="debajo">Nombre · Recibí</div>
+      </td>
+      <td>
+        <div class="linea-firma"></div>
+        <div class="debajo">Sello · Comisión de Finanzas</div>
+      </td>
+    </tr>
+  </table>
+
+  {% if sello %}
+    <img class="sello" src="{{ sello }}" alt="Sello del Colectivo Ajkem Na'oj">
+  {% else %}
+    <span class="sin-sello">(sello no configurado)</span>
+  {% endif %}
+
+  <div class="pie">
+    Código de verificación: <strong>{{ recibo.codigo_verificacion }}</strong> · Verifícalo en {{ url_verificar }}
+  </div>
+
+  {% if recibo.anulado %}<div class="anulado">ANULADO</div>{% endif %}
+</div>
+</body>
+</html>

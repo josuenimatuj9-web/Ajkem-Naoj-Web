@@ -110,24 +110,46 @@ class Huesped(Base):
         foreign_keys=[pagado_validado_por_id]
     )
     comprobante: Mapped[Comprobante | None] = relationship()
+    recibos: Mapped[list["Recibo"]] = relationship(back_populates="huesped")
 
 
 class Recibo(Base):
-    """Recibo emitido. Nunca se borra: si tiene error se anula y se emite otro."""
+    """Recibo emitido. Nunca se borra: si tiene error se anula y se emite otro.
+
+    Es de un pago de integrante o de un huésped sin anfitrión (uno de los dos).
+    Guarda una copia de lo que dice (nombre, monto, conceptos) para que el
+    PDF salga siempre igual aunque después cambien los datos o las tarifas.
+    """
 
     __tablename__ = "recibos"
+    __table_args__ = (
+        CheckConstraint(
+            "(pago_id IS NULL) <> (huesped_id IS NULL)", name="de_pago_o_de_huesped"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    pago_id: Mapped[int] = mapped_column(ForeignKey("pagos.id"))
+    pago_id: Mapped[int | None] = mapped_column(ForeignKey("pagos.id"))
+    huesped_id: Mapped[int | None] = mapped_column(ForeignKey("huespedes.id"))
     numero: Mapped[int] = mapped_column(unique=True)  # correlativo, nunca se reutiliza
     fecha: Mapped[datetime] = mapped_column(default=ahora)
     codigo_verificacion: Mapped[str] = mapped_column(String(32), unique=True)
+    # Copia de lo que dice el recibo
+    recibido_de: Mapped[str] = mapped_column(String(120), default="")
+    monto: Mapped[Monto] = mapped_column(default=Decimal("0.00"))
+    conceptos: Mapped[str] = mapped_column(Text, default="[]")  # JSON: [[texto, monto], ...]
+    emitido_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
     anulado: Mapped[bool] = mapped_column(default=False)
     motivo_anulacion: Mapped[str | None] = mapped_column(Text)
+    anulado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    fecha_anulacion: Mapped[datetime | None]
     enviado_whatsapp: Mapped[bool] = mapped_column(default=False)
     fecha_envio: Mapped[datetime | None]
 
-    pago: Mapped[Pago] = relationship(back_populates="recibos")
+    pago: Mapped[Pago | None] = relationship(back_populates="recibos")
+    huesped: Mapped[Huesped | None] = relationship(back_populates="recibos")
+    emitido_por: Mapped[Integrante | None] = relationship(foreign_keys=[emitido_por_id])
+    anulado_por: Mapped[Integrante | None] = relationship(foreign_keys=[anulado_por_id])
 
 
 class Deposito(Base):
