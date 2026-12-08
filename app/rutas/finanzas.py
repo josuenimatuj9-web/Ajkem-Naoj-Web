@@ -4,8 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.atrasados import comprobar_atrasado, deshacer_atrasado, deudas_anteriores, registrar_atrasado
 from app.autenticacion import SinPermiso, Visitante, visitante_actual
 from app.db import obtener_sesion
 from app.finanzas_mes import (
@@ -25,7 +27,7 @@ from app.finanzas_mes import (
     resumen_mes,
 )
 from app.comprobantes import TAMANO_MAXIMO
-from app.modelos import Comprobante, Huesped, Pago, Recibo
+from app.modelos import Comprobante, Huesped, Integrante, Pago, Recibo
 from app.plantillas import plantillas
 from app.recibos import (
     ErrorRecibo,
@@ -46,6 +48,7 @@ router = APIRouter(prefix="/finanzas")
 plantillas.env.globals["enlace_whatsapp"] = enlace_whatsapp
 plantillas.env.globals["mensaje_whatsapp"] = mensaje_whatsapp
 plantillas.env.globals["telefono_valido"] = lambda telefono: telefono_whatsapp(telefono) is not None
+plantillas.env.globals["nombre_mes"] = nombre_mes
 
 # Mensajes de éxito por código (no se pone texto libre en la dirección)
 AVISOS = {
@@ -58,6 +61,7 @@ AVISOS = {
     "deshecho": "Se deshizo el recibido; el pago volvió a pendiente.",
     "comprobado": "Pago comprobado y recibo emitido.",
     "huesped_pagado": "Huésped marcado como pagado y recibo emitido.",
+    "atrasado": "Pago atrasado registrado como recibido. Compruébalo para emitir su recibo.",
     "recibo_anulado": "Recibo anulado. El pago volvió a «recibido»: corrígelo y compruébalo otra vez para emitir un recibo nuevo.",
 }
 
@@ -79,6 +83,9 @@ def _mostrar_mes(request: Request, sesion: Session, visitante: Visitante, mes: s
         visitante,
         codigo=codigo,
         resumen=resumen,
+        deudas=deudas_anteriores(sesion, mes),
+        # Todos, también los que ya salieron: pueden pagar una deuda vieja
+        integrantes=sesion.scalars(select(Integrante).order_by(Integrante.nombre)).all(),
         titulo_mes=nombre_mes(mes),
         mes_anterior=mover_mes(mes, -1),
         mes_siguiente=mover_mes(mes, 1),
@@ -246,7 +253,10 @@ def deshacer(
     if pago is None:
         return pagina(request, "no_encontrada.html", visitante, codigo=404)
     try:
-        deshacer_recibido(sesion, pago_id, motivo, visitante.integrante)
+        if pago.concepto == "atrasado":
+            deshacer_atrasado(sesion, pago_id, motivo, visitante.integrante)
+        else:
+            deshacer_recibido(sesion, pago_id, motivo, visitante.integrante)
     except ErrorFinanzas as error:
         sesion.rollback()
         return _mostrar_mes(request, sesion, visitante, pago.mes, error=str(error))
@@ -264,11 +274,53 @@ def comprobar(
     if pago is None:
         return pagina(request, "no_encontrada.html", visitante, codigo=404)
     try:
-        comprobar_pago(sesion, pago_id, visitante.integrante)
+        if pago.concepto == "atrasado":
+            comprobar_atrasado(sesion, pago_id, visitante.integrante)
+        else:
+            comprobar_pago(sesion, pago_id, visitante.integrante)
     except ErrorFinanzas as error:
         sesion.rollback()
         return _mostrar_mes(request, sesion, visitante, pago.mes, error=str(error))
     return _volver(pago.mes, "comprobado")
+
+
+@router.post("/mes/{mes}/atrasados")
+async def nuevo_atrasado(
+    mes: str,
+    request: Request,
+    integrante_id: Annotated[str, Form()] = "",
+    mes_corresponde: Annotated[str, Form()] = "",
+    monto: Annotated[str, Form()] = "",
+    metodo: Annotated[str, Form()] = "",
+    boleta: Annotated[str, Form()] = "",
+    cobrar_mora: Annotated[str, Form()] = "",
+    motivo_sin_mora: Annotated[str, Form()] = "",
+    imagen: Annotated[UploadFile | None, File()] = None,
+    visitante: Visitante = Depends(visitante_de_finanzas),
+    sesion: Session = Depends(obtener_sesion),
+):
+    """Pago atrasado (S3-02): entra este mes y corresponde a un mes anterior."""
+    if not es_mes_valido(mes):
+        return pagina(request, "no_encontrada.html", visitante, codigo=404)
+    try:
+        datos = await _leer_imagen(imagen)
+        registrar_atrasado(
+            sesion,
+            mes,
+            int(integrante_id) if integrante_id.isdigit() else 0,
+            mes_corresponde.strip(),
+            monto,
+            metodo,
+            boleta,
+            datos,
+            cobrar_mora == "si",
+            motivo_sin_mora,
+            visitante.integrante,
+        )
+    except ErrorFinanzas as error:
+        sesion.rollback()
+        return _mostrar_mes(request, sesion, visitante, mes, error=str(error))
+    return _volver(mes, "atrasado")
 
 
 @router.post("/huespedes/{huesped_id}/pagado")

@@ -104,6 +104,28 @@ def emitir_recibo_de_pago(sesion: Session, fila, quien: Integrante | None) -> Re
     return _emitir(sesion, fila.integrante.nombre, fila.pagado, conceptos, quien, pago_id=pago.id)
 
 
+def emitir_recibo_de_atrasado(
+    sesion: Session, pago: Pago, mora: Pago | None, queda: Decimal | None, quien: Integrante | None
+) -> Recibo:
+    """Recibo de un pago atrasado (S3-02): una línea para el atrasado y otra para la mora.
+
+    `queda` es lo que todavía debe de ese mes (None si el mes no está en el sistema).
+    No hace commit.
+    """
+    from app.finanzas_mes import nombre_mes
+
+    mes = nombre_mes(pago.mes_corresponde)
+    texto = f"Pago atrasado de {mes}"
+    if queda:
+        texto += f" (pago parcial, queda Q{queda:,.2f})"
+    conceptos = [(texto, pago.monto_pagado)]
+    total = pago.monto_pagado
+    if mora is not None:
+        conceptos.append((f"Mora por pago atrasado de {mes}", mora.monto_pagado))
+        total += mora.monto_pagado
+    return _emitir(sesion, pago.integrante.nombre, total, conceptos, quien, pago_id=pago.id)
+
+
 def emitir_recibo_de_huesped(sesion: Session, huesped: Huesped, quien: Integrante | None) -> Recibo:
     """Recibo de un huésped sin anfitrión. No hace commit."""
     from app.finanzas_mes import nombre_mes
@@ -144,16 +166,26 @@ def anular_recibo(sesion: Session, recibo_id: int, motivo: str, quien: Integrant
     recibo.anulado_por_id = quien.id if quien else None
     recibo.fecha_anulacion = ahora()
 
-    if recibo.pago:
+    from app.atrasados import mora_de, recalcular_huespedes
+
+    if recibo.pago and recibo.pago.concepto == "atrasado":
+        # El atrasado y su mora vuelven a "recibido"; los huéspedes se recalculan
+        pago = recibo.pago
+        for cobro in (pago, mora_de(sesion, pago)):
+            if cobro is not None and cobro.estado == "comprobado":
+                cobro.estado = "recibido"
+                cobro.validado_por_id = None
+                cobro.fecha_validacion = None
+        sesion.flush()
+        recalcular_huespedes(sesion, pago.integrante_id, pago.mes_corresponde)
+    elif recibo.pago:
         pago = recibo.pago
         pago.estado = "recibido"
         pago.validado_por_id = None
         pago.fecha_validacion = None
-        huespedes = sesion.scalars(
-            select(Huesped).where(Huesped.mes == pago.mes, Huesped.anfitrion_id == pago.integrante_id)
-        ).all()
-        for huesped in huespedes:
-            huesped.pagado = False
+        # Quedan pagados solo los huéspedes cubiertos por pagos atrasados comprobados
+        sesion.flush()
+        recalcular_huespedes(sesion, pago.integrante_id, pago.mes)
     else:
         huesped = recibo.huesped
         huesped.pagado = False
@@ -252,6 +284,10 @@ def mensaje_whatsapp(recibo: Recibo) -> str:
     mes = nombre_mes(_mes_del_recibo(recibo))
     if recibo.huesped_id:
         motivo = f"hospedaje de {mes}"
+    elif recibo.pago.concepto == "atrasado":
+        textos = [texto for texto, _ in json.loads(recibo.conceptos)]
+        con_mora = " con mora" if any(t.startswith("Mora") for t in textos) else ""
+        motivo = f"pago atrasado de {nombre_mes(recibo.pago.mes_corresponde)}{con_mora}"
     else:
         textos = [texto for texto, _ in json.loads(recibo.conceptos)]
         partes = []

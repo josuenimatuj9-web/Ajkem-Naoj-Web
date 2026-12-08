@@ -24,11 +24,10 @@ from app.egresos import (
 )
 from app.finanzas_mes import ErrorFinanzas, es_mes_valido, mes_actual, mover_mes, nombre_mes
 from app.modelos import Deposito, Egreso, Integrante
-from app.plantillas import pagina, plantillas
+from app.plantillas import pagina
 from app.rutas.finanzas import _leer_imagen, visitante_de_finanzas
 
 router = APIRouter(prefix="/finanzas")
-plantillas.env.globals["nombre_mes"] = nombre_mes
 
 AVISOS_EGRESOS = {
     "egreso": "Egreso agregado.",

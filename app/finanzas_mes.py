@@ -10,6 +10,9 @@ Pagos (S2-02, HU-05): pendiente -> recibido -> comprobado.
 - Se puede pagar solo una parte: se comprueba lo que sí pagó y se muestra el saldo.
 - Lo pagado cubre primero la cuota y después los huéspedes.
 - Huéspedes sin anfitrión: un solo paso, "marcar pagado".
+
+Pagos atrasados (S3-02, HU-12): ver app/atrasados.py. Aquí solo se toman en
+cuenta para el saldo del mes original y para los totales del mes en que entran.
 """
 
 import re
@@ -315,8 +318,9 @@ def marcar_recibido(
     monto = leer_monto(texto_monto)
     if monto <= 0:
         raise ErrorFinanzas("El monto pagado debe ser mayor que cero.")
-    if monto > fila.total:
-        raise ErrorFinanzas(f"El monto pagado no puede ser mayor que el total ({fila.total}).")
+    tope = fila.total - fila.pagado_atrasado
+    if monto > tope:
+        raise ErrorFinanzas(f"El monto pagado no puede ser mayor que el total ({tope}).")
     boleta = _revisar_metodo_y_boleta(metodo, boleta, imagen)
     comprobante = guardar_comprobante(sesion, imagen, quien)
 
@@ -436,6 +440,8 @@ class FilaIntegrante:
     integrante: Integrante
     pago: Pago
     huespedes: list[Huesped] = field(default_factory=list)  # incluye anulados, para verlos
+    # Pagos atrasados de este mes hechos en meses posteriores (S3-02)
+    atrasados: list[Pago] = field(default_factory=list)
 
     @property
     def huespedes_vigentes(self) -> list[Huesped]:
@@ -468,8 +474,17 @@ class FilaIntegrante:
         return CERO if self.pago.estado == "pendiente" else self.pago.monto_pagado
 
     @property
+    def atrasados_vigentes(self) -> list[Pago]:
+        return [p for p in self.atrasados if p.estado != "pendiente"]
+
+    @property
+    def pagado_atrasado(self) -> Decimal:
+        """Lo que pagó de este mes en meses posteriores."""
+        return sum((p.monto_pagado for p in self.atrasados_vigentes), CERO)
+
+    @property
     def saldo(self) -> Decimal:
-        return self.total - self.pagado
+        return self.total - self.pagado - self.pagado_atrasado
 
     @property
     def cuota_cubierta(self) -> Decimal:
@@ -494,6 +509,26 @@ class FilaIntegrante:
 
 
 @dataclass
+class FilaAtrasado:
+    """Un pago atrasado que entra en este mes, con su mora si se cobró."""
+
+    pago: Pago
+    mora: Pago | None = None
+
+    @property
+    def con_mora(self) -> bool:
+        return self.mora is not None and self.mora.estado != "pendiente"
+
+    @property
+    def monto_mora(self) -> Decimal:
+        return self.mora.monto_pagado if self.con_mora else CERO
+
+    @property
+    def total(self) -> Decimal:
+        return self.pago.monto_pagado + self.monto_mora
+
+
+@dataclass
 class ResumenMes:
     mes: str
     cerrado: bool
@@ -501,6 +536,28 @@ class ResumenMes:
     sin_anfitrion: list[Huesped]
     cuota_vigente: Decimal | None
     activos_sin_pago: int
+    # Pagos atrasados que entran este mes (los pendientes son registros deshechos)
+    atrasados: list[FilaAtrasado] = field(default_factory=list)
+
+    @property
+    def atrasados_vigentes(self) -> list[FilaAtrasado]:
+        return [a for a in self.atrasados if a.pago.estado != "pendiente"]
+
+    @property
+    def total_atrasados_sin_mora(self) -> Decimal:
+        return sum((a.pago.monto_pagado for a in self.atrasados_vigentes if not a.con_mora), CERO)
+
+    @property
+    def total_atrasados_con_mora(self) -> Decimal:
+        return sum((a.pago.monto_pagado for a in self.atrasados_vigentes if a.con_mora), CERO)
+
+    @property
+    def total_mora(self) -> Decimal:
+        return sum((a.monto_mora for a in self.atrasados_vigentes), CERO)
+
+    @property
+    def total_atrasados(self) -> Decimal:
+        return self.total_atrasados_sin_mora + self.total_atrasados_con_mora + self.total_mora
 
     @property
     def abierto(self) -> bool:
@@ -539,7 +596,8 @@ class ResumenMes:
 
     @property
     def por_cobrar(self) -> Decimal:
-        return self.total - self.total_recibido
+        pagado_despues = sum((f.pagado_atrasado for f in self.filas), CERO)
+        return self.total - self.total_recibido - pagado_despues
 
 
 def resumen_mes(sesion: Session, mes: str) -> ResumenMes:
@@ -560,6 +618,30 @@ def resumen_mes(sesion: Session, mes: str) -> ResumenMes:
             # Sin anfitrión, o con un anfitrión que ya no tiene cuota este mes
             sin_anfitrion.append(h)
 
+    # Lo que se pagó de este mes con atraso, en meses posteriores
+    pagados_despues = sesion.scalars(
+        select(Pago)
+        .where(Pago.mes_corresponde == mes, Pago.mes != mes, Pago.concepto == "atrasado")
+        .order_by(Pago.mes, Pago.id)
+    ).all()
+    for p in pagados_despues:
+        if p.integrante_id in filas:
+            filas[p.integrante_id].atrasados.append(p)
+
+    # Pagos atrasados que entran en este mes, con su mora
+    del_mes = sesion.scalars(
+        select(Pago)
+        .join(Pago.integrante)
+        .where(Pago.mes == mes, Pago.mes_corresponde != mes, Pago.concepto.in_(("atrasado", "mora")))
+        .order_by(Integrante.nombre, Pago.mes_corresponde, Pago.id)
+    ).all()
+    moras = {(p.integrante_id, p.mes_corresponde): p for p in del_mes if p.concepto == "mora"}
+    atrasados = [
+        FilaAtrasado(pago=p, mora=moras.get((p.integrante_id, p.mes_corresponde)))
+        for p in del_mes
+        if p.concepto == "atrasado"
+    ]
+
     activos = set(sesion.scalars(select(Integrante.id).where(Integrante.activo.is_(True))))
     try:
         cuota = tarifa_vigente(sesion, "cuota", mes)
@@ -573,6 +655,7 @@ def resumen_mes(sesion: Session, mes: str) -> ResumenMes:
         sin_anfitrion=sin_anfitrion,
         cuota_vigente=cuota,
         activos_sin_pago=len(activos - set(filas)),
+        atrasados=atrasados,
     )
 
 

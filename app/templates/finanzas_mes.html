@@ -38,7 +38,34 @@
     }
   }
   document.addEventListener("DOMContentLoaded", reabrirFilas);
-  document.addEventListener("htmx:afterSettle", reabrirFilas);
+
+  // Después de cada cambio la página se vuelve a dibujar con las filas cerradas
+  // (por un momento es más corta) y el navegador saltaba hacia abajo. Por eso se
+  // recuerda la fila donde se trabajaba y se deja en el mismo lugar de la pantalla.
+  let anclaFila = null;   // id de la fila donde se hizo la acción
+  let anclaAltura = 0;    // a qué altura de la pantalla estaba esa fila
+  let anclaScroll = 0;    // posición de la página, si la acción no fue en una fila
+  let pendienteDeUbicar = false;
+  document.addEventListener("htmx:beforeRequest", (evento) => {
+    const fila = evento.target.closest && evento.target.closest("details.fila");
+    anclaFila = fila ? fila.id : null;
+    anclaAltura = fila ? fila.getBoundingClientRect().top : 0;
+    anclaScroll = window.scrollY;
+    pendienteDeUbicar = true;
+  });
+  function ubicarDespuesDelCambio() {
+    reabrirFilas();
+    if (!pendienteDeUbicar) return;
+    pendienteDeUbicar = false;
+    const fila = anclaFila && document.getElementById(anclaFila);
+    if (fila) {
+      window.scrollBy(0, fila.getBoundingClientRect().top - anclaAltura);
+    } else {
+      window.scrollTo(0, anclaScroll);
+    }
+  }
+  document.addEventListener("htmx:afterSwap", ubicarDespuesDelCambio);
+  document.addEventListener("htmx:afterSettle", ubicarDespuesDelCambio);
 
   // --- WhatsApp ---
   function recargarMes() {
@@ -136,6 +163,38 @@
   <label>Número de boleta (opcional si subes la foto)
     <input type="text" name="boleta" maxlength="50" inputmode="numeric">
   </label>
+{% endmacro %}
+
+{% macro form_atrasado(mes, id, integrantes, deuda=none) %}
+  <form method="post" action="/finanzas/mes/{{ mes }}/atrasados" enctype="multipart/form-data"
+        hx-post="/finanzas/mes/{{ mes }}/atrasados" hx-encoding="multipart/form-data"
+        hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+    {% if deuda %}
+      <input type="hidden" name="integrante_id" value="{{ deuda.integrante.id }}">
+      <input type="hidden" name="mes_corresponde" value="{{ deuda.mes }}">
+    {% else %}
+      <label>Integrante
+        <select name="integrante_id" required>
+          <option value="">— Elige —</option>
+          {% for i in integrantes %}<option value="{{ i.id }}">{{ i.nombre }}{% if not i.activo %} (ya no está){% endif %}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Mes al que corresponde
+        <input type="month" name="mes_corresponde" required max="{{ mes_anterior }}" value="{{ mes_anterior }}">
+      </label>
+    {% endif %}
+    <label>Monto pagado (Q){% if deuda %} — cámbialo si paga solo una parte{% endif %}
+      <input type="text" name="monto" required inputmode="decimal" value="{{ deuda.saldo if deuda else '' }}" placeholder="0.00">
+    </label>
+    {{ campos_de_pago(id) }}
+    <label class="en-linea" style="margin-top: 0.5rem">
+      <input type="checkbox" name="cobrar_mora" value="si" checked> Cobrar mora (una sola vez por mes atrasado)
+    </label>
+    <label>Motivo si no se cobra la mora
+      <input type="text" name="motivo_sin_mora" maxlength="200" placeholder="Ej.: autorizado en la reunión del 15/07">
+    </label>
+    <button type="submit">Registrar pago atrasado</button>
+  </form>
 {% endmacro %}
 
 {% macro info_pago(metodo, boleta, comprobante_id) %}
@@ -277,6 +336,11 @@
       <div><span>Recibido</span><strong>{{ resumen.total_recibido | quetzales }}</strong></div>
       <div><span>Comprobado</span><strong>{{ resumen.total_comprobado | quetzales }}</strong></div>
       <div><span>Por cobrar</span><strong>{{ resumen.por_cobrar | quetzales }}</strong></div>
+      {% if resumen.atrasados_vigentes %}
+        <div><span>Atrasados sin mora</span><strong>{{ resumen.total_atrasados_sin_mora | quetzales }}</strong></div>
+        <div><span>Atrasados con mora</span><strong>{{ resumen.total_atrasados_con_mora | quetzales }}</strong></div>
+        <div><span>Mora</span><strong>{{ resumen.total_mora | quetzales }}</strong></div>
+      {% endif %}
     </div>
 
     {% if resumen.activos_sin_pago and not resumen.cerrado %}
@@ -322,6 +386,12 @@
               </div>
               {{ lista_huespedes(fila.huespedes, resumen.cerrado) }}
               <div class="linea total"><span>Total</span><span>{{ fila.total | quetzales }}</span></div>
+              {% for a in fila.atrasados_vigentes %}
+                <div class="linea"><span>Pagado con atraso en {{ nombre_mes(a.mes) }}</span><span>{{ a.monto_pagado | quetzales }}</span></div>
+              {% endfor %}
+              {% if pago.estado == "pendiente" and fila.atrasados_vigentes and fila.saldo > 0 %}
+                <div class="linea saldo"><span>Saldo pendiente</span><span>{{ fila.saldo | quetzales }}</span></div>
+              {% endif %}
               {% if pago.estado != "pendiente" %}
                 <div class="linea"><span>Pagado</span><span>{{ fila.pagado | quetzales }}</span></div>
                 {% if fila.saldo > 0 %}
@@ -354,8 +424,7 @@
                 </details>
               {% elif pago.estado == "recibido" %}
                 <form method="post" action="/finanzas/pagos/{{ pago.id }}/comprobar"
-                      hx-post="/finanzas/pagos/{{ pago.id }}/comprobar" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML"
-                      hx-confirm="¿Comprobar el pago de {{ fila.integrante.nombre }} por {{ fila.pagado | quetzales }}? Se emitirá el recibo.">
+                      hx-post="/finanzas/pagos/{{ pago.id }}/comprobar" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
                   <button type="submit" style="margin-top: 0">Comprobar</button>
                 </form>
                 <details>
@@ -417,6 +486,94 @@
         <details>
           <summary>Agregar huésped sin anfitrión</summary>
           {{ form_huesped(resumen.mes, none) }}
+        </details>
+      {% endif %}
+    </section>
+
+    <section class="seccion" style="margin-top: 1rem" id="atrasados">
+      <h3>Pagos atrasados</h3>
+      <p class="suave">Dinero que entra en {{ titulo_mes }} por meses anteriores. Cada uno lleva su propio recibo.</p>
+
+      {% if deudas and not resumen.cerrado %}
+        <h4>Deudas de meses anteriores</h4>
+        <ul class="huespedes">
+          {% for d in deudas %}
+            <li style="display: block">
+              <div class="linea"><span>{{ d.integrante.nombre }} · {{ nombre_mes(d.mes) }}</span><span class="saldo">{{ d.saldo | quetzales }}</span></div>
+              <details>
+                <summary>Registrar pago</summary>
+                {{ form_atrasado(resumen.mes, "d" ~ loop.index, integrantes, d) }}
+              </details>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
+      {% if resumen.atrasados %}
+        <div class="tabla-mes" style="margin-top: 0.5rem">
+          <div class="celdas cuatro encabezado" aria-hidden="true">
+            <span class="opcional">Mes</span><span>Integrante</span><span class="opcional">Mora</span><span class="num">Total</span>
+          </div>
+          {% for a in resumen.atrasados %}
+            {% set p = a.pago %}
+            <details class="fila" id="atrasado-{{ p.id }}">
+              <summary class="celdas cuatro {{ 'anulado' if p.estado == 'pendiente' }}">
+                <span class="opcional">{{ nombre_mes(p.mes_corresponde) }}</span>
+                <span class="nombre">{{ p.integrante.nombre }}</span>
+                <span class="opcional">{{ ("con mora " ~ (a.monto_mora | quetzales)) if a.con_mora else "sin mora" }}</span>
+                <span class="num"><span class="estado {{ p.estado }}">{{ "deshecho" if p.estado == "pendiente" else p.estado }}</span> {{ a.total | quetzales }}</span>
+              </summary>
+              <div class="detalle">
+                <div class="bloque">
+                  <div class="linea"><span>Pago atrasado de {{ nombre_mes(p.mes_corresponde) }}</span><span>{{ p.monto_pagado | quetzales }}</span></div>
+                  {% if a.con_mora %}<div class="linea"><span>Mora</span><span>{{ a.monto_mora | quetzales }}</span></div>{% endif %}
+                  <div class="linea total"><span>Total</span><span>{{ a.total | quetzales }}</span></div>
+                  {% if p.nota %}<p class="nota">{{ p.nota }}</p>{% endif %}
+                  {% if p.estado != "pendiente" %}
+                    <p class="pago-info">
+                      {{ info_pago(p.metodo, p.boleta, p.comprobante_id) }}<br>
+                      Recibió: {{ p.recibido_por.nombre if p.recibido_por else "—" }}{% if p.fecha_recibido %}, {{ p.fecha_recibido.strftime("%d/%m/%Y %H:%M") }}{% endif %}
+                      {% if p.estado == "comprobado" %}<br>Comprobó: {{ p.validado_por.nombre if p.validado_por else "—" }}{% if p.fecha_validacion %}, {{ p.fecha_validacion.strftime("%d/%m/%Y %H:%M") }}{% endif %}{% endif %}
+                    </p>
+                  {% else %}
+                    <p class="nota">Este registro se deshizo y no cuenta.</p>
+                  {% endif %}
+                  {{ recibos_de(p.recibos, resumen.cerrado) }}
+                </div>
+                {% if not resumen.cerrado and p.estado == "recibido" %}
+                  <div class="bloque">
+                    <h4>Acciones</h4>
+                    <form method="post" action="/finanzas/pagos/{{ p.id }}/comprobar"
+                          hx-post="/finanzas/pagos/{{ p.id }}/comprobar" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+                      <button type="submit" style="margin-top: 0">Comprobar</button>
+                    </form>
+                    <details>
+                      <summary>Deshacer recibido</summary>
+                      <form method="post" action="/finanzas/pagos/{{ p.id }}/deshacer"
+                            hx-post="/finanzas/pagos/{{ p.id }}/deshacer" hx-target="#mes" hx-select="#mes" hx-swap="outerHTML">
+                        <label>Motivo
+                          <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: se registró el mes equivocado">
+                        </label>
+                        <button type="submit" class="secundario">Deshacer</button>
+                      </form>
+                    </details>
+                  </div>
+                {% endif %}
+              </div>
+            </details>
+          {% endfor %}
+          <div class="celdas cuatro pie">
+            <span class="opcional"></span><span>Total de atrasados</span><span class="opcional"></span>
+            <span class="num">{{ resumen.total_atrasados | quetzales }}</span>
+          </div>
+        </div>
+      {% endif %}
+
+      {% if not resumen.cerrado %}
+        <details>
+          <summary>Registrar otro pago atrasado</summary>
+          <p class="nota">Para deudas de meses que no están en el sistema (por ejemplo, antes de julio 2026).</p>
+          {{ form_atrasado(resumen.mes, "atrasado", integrantes) }}
         </details>
       {% endif %}
     </section>

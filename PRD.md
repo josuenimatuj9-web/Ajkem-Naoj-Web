@@ -212,7 +212,7 @@ Preguntas para la coordinación y Finanzas:
 
 * \[x] Tarifa de huéspedes: ¿se oficializa Q30 por huésped (práctica actual) o se aplica Q20 por día del reglamento?
 Respuesta: Son 30 por noche. ¿Qué cuenta como "un huésped": por noche o por visita? Respuesta: Es por noche.
-* \[ ] Mora: ¿siempre es Q50? Respuesta: SI. ¿Desde qué día del mes un pago se considera atrasado y quién decide perdonarla? Respuesta: Al comienzo de cada mes, el coordinador la perdona.
+* \[x] Mora: ¿siempre es Q50? Respuesta: SI. ¿Desde qué día del mes un pago se considera atrasado y quién decide perdonarla? Respuesta: Al comienzo de cada mes. Finanzas decide no cobrarla según la autorización de todos los integrantes en la reunión quincenal, y anota el motivo. Se cobra una sola vez por mes atrasado; el atrasado se puede pagar por partes y lleva su propio recibo.
 * \[ ] Depósito de ingreso: ¿cuánto es (en julio se devolvieron Q100 y Q200) y cuánto el de llaves (Q30)? Respuesta: Finanzas aprueba que se devuelva 100 si ya pasaron 10 días del siguiente mes que no se ha pagado pero se retira tarde el huésped. Son 200 si se retira antes de acabar el mes o si solo han pasado 9 días.
 * \[ ] Rotación de coordinación: el reglamento (Norma 1b) dice cada 4 meses; en la práctica se mencionó cada semestre. ¿Cuál se usa? En la practica es 6 meses, debemos corregir eso en el reglamento.
 * \[ ] ¿Quién más de Finanzas registrará pagos, además del responsable de recibos? Respuesta: Todos los de fiananzas pueden pero solo uno vela que se cumpla.
