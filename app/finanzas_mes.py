@@ -63,8 +63,15 @@ def nombre_mes(mes: str) -> str:
     return f"{NOMBRES_MES[int(mes[5:]) - 1]} {mes[:4]}"
 
 
+def cierre_vigente(sesion: Session, mes: str) -> CierreMes | None:
+    """El cierre que bloquea el mes (los reabiertos ya no cuentan)."""
+    return sesion.scalars(
+        select(CierreMes).where(CierreMes.mes == mes, CierreMes.reabierto.is_(False))
+    ).first()
+
+
 def mes_cerrado(sesion: Session, mes: str) -> bool:
-    return sesion.scalars(select(CierreMes.id).where(CierreMes.mes == mes)).first() is not None
+    return cierre_vigente(sesion, mes) is not None
 
 
 def _exigir_mes_abierto_para_cambios(sesion: Session, mes: str) -> None:

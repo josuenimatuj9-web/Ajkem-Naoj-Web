@@ -227,13 +227,19 @@ class Egreso(Base):
 
 
 class CierreMes(Base):
-    """Cuadre mensual congelado. Un mes con cierre no acepta cambios."""
+    """Cuadre mensual congelado (S3-03). Un mes con un cierre vigente no acepta cambios.
+
+    Si un coordinador reabre el mes, el cierre no se borra: queda marcado como
+    reabierto (con su PDF) y al cerrar otra vez se crea un cierre nuevo.
+    """
 
     __tablename__ = "cierres_mes"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    mes: Mapped[Mes] = mapped_column(unique=True)
+    mes: Mapped[Mes] = mapped_column(index=True)
     saldo_anterior: Mapped[Monto]
+    # True si el saldo anterior se escribió a mano (primer cierre del sistema)
+    saldo_anterior_manual: Mapped[bool] = mapped_column(default=False)
     ingresos: Mapped[Monto]
     egresos: Mapped[Monto]
     saldo: Mapped[Monto]
@@ -242,6 +248,18 @@ class CierreMes(Base):
     nota: Mapped[str | None] = mapped_column(Text)
     cerrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
     fecha_cierre: Mapped[datetime] = mapped_column(default=ahora)
-    pdf_ruta: Mapped[str | None] = mapped_column(String(255))
+    pdf_ruta: Mapped[str | None] = mapped_column(String(255))  # ya no se usa (ver pdf)
+    pdf: Mapped[bytes | None] = mapped_column(LargeBinary)  # el acta en PDF, guardada en la base
+    # Reapertura (solo coordinación, con motivo)
+    reabierto: Mapped[bool] = mapped_column(default=False)
+    motivo_reapertura: Mapped[str | None] = mapped_column(Text)
+    reabierto_por_id: Mapped[int | None] = mapped_column(ForeignKey("integrantes.id"))
+    fecha_reapertura: Mapped[datetime | None]
 
-    cerrado_por: Mapped[Integrante | None] = relationship()
+    cerrado_por: Mapped[Integrante | None] = relationship(foreign_keys=[cerrado_por_id])
+    reabierto_por: Mapped[Integrante | None] = relationship(foreign_keys=[reabierto_por_id])
+
+    @property
+    def diferencia(self):
+        """Saldo según el cuadre menos lo que hay en bancos + efectivo."""
+        return self.saldo - (self.bancos + self.efectivo)

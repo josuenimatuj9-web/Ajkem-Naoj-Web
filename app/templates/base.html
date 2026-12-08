@@ -86,6 +86,23 @@
     .error { color: var(--error); font-weight: 600; }
     .aviso { color: var(--acento); font-weight: 600; }
     .suave { color: var(--suave); }
+    /* Avisos flotantes: aparecen en la esquina, a la vista sin importar dónde esté la página */
+    #avisos {
+      position: fixed; right: 1rem; bottom: 1rem; z-index: 1000;
+      display: flex; flex-direction: column; gap: 0.5rem; max-width: min(420px, calc(100vw - 2rem));
+    }
+    .flotante {
+      display: flex; align-items: flex-start; gap: 0.75rem;
+      background: #fff; border-left: 6px solid var(--acento); border-radius: 8px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); padding: 0.75rem 0.9rem;
+      animation: aparecer 0.25s ease-out;
+    }
+    .flotante.error { border-left-color: var(--error); }
+    .flotante p { margin: 0; flex: 1; }
+    .flotante button { background: none; border: none; font-size: 1.2rem; line-height: 1; cursor: pointer; color: var(--suave); padding: 0; }
+    .flotante.saliendo { opacity: 0; transform: translateY(8px); transition: all 0.3s; }
+    @keyframes aparecer { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @media (max-width: 600px) { #avisos { left: 0.75rem; right: 0.75rem; bottom: 0.75rem; max-width: none; } }
   </style>
   {% block estilos %}{% endblock %}
 </head>
@@ -116,6 +133,40 @@
   <main>
     {% block contenido %}{% endblock %}
   </main>
+  <div id="avisos" aria-live="polite"></div>
+  <script>
+    // Convierte los mensajes de éxito y de error de la página en avisos flotantes.
+    // Los de éxito se van solos; los de error se quedan hasta cerrarlos.
+    (function () {
+      function cerrar(aviso) {
+        aviso.classList.add("saliendo");
+        setTimeout(() => aviso.remove(), 300);
+      }
+      function mostrarAvisos() {
+        const caja = document.getElementById("avisos");
+        document.querySelectorAll("main p.mensaje.aviso, main p.mensaje.error").forEach((mensaje) => {
+          const esError = mensaje.classList.contains("error");
+          const aviso = document.createElement("div");
+          aviso.className = "flotante" + (esError ? " error" : "");
+          aviso.setAttribute("role", esError ? "alert" : "status");
+          const texto = document.createElement("p");
+          texto.textContent = mensaje.textContent;
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.setAttribute("aria-label", "Cerrar aviso");
+          boton.textContent = "×";
+          boton.addEventListener("click", () => cerrar(aviso));
+          aviso.append(texto, boton);
+          caja.append(aviso);
+          mensaje.remove();
+          if (!esError) setTimeout(() => cerrar(aviso), 5000);
+          while (caja.children.length > 3) caja.firstElementChild.remove();
+        });
+      }
+      document.addEventListener("DOMContentLoaded", mostrarAvisos);
+      document.addEventListener("htmx:afterSwap", mostrarAvisos);
+    })();
+  </script>
   {% block guiones %}{% endblock %}
 </body>
 </html>

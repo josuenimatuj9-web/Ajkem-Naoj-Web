@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block titulo %}Cuadre · {{ titulo_mes }} · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}{% include "_estilos_finanzas.html" %}
+<style>
+  .cuadre-bloque > summary { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.75rem; }
+  .cuadre-bloque > summary .nombre { font-weight: 600; }
+  .cuadre-lineas { padding: 0.25rem 0.75rem 0.6rem 1.6rem; background: #fafbf9; border-top: 1px dashed var(--borde); }
+  .cuadre-lineas h4 { margin: 0.5rem 0 0.15rem; font-size: 0.85rem; color: var(--suave); }
+  .saldo-final { font-size: 1.1rem; }
+  .cuadra { color: var(--acento); font-weight: 700; }
+  .no-cuadra { color: var(--error); font-weight: 700; }
+  .alerta { border-left: 5px solid #d39e00; background: #fff8e1; }
+  .conciliacion { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 1rem; }
+  .conciliacion input, .seccion textarea {
+    width: 100%; padding: 0.5rem; font-size: 1rem; border: 1px solid var(--borde); border-radius: 4px; font-family: inherit;
+  }
+  .botones { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .botones a, .botones button { margin-top: 0.75rem; }
+  a.boton { display: inline-block; padding: 0.6rem 1.2rem; border: 1px solid var(--acento); color: var(--acento); border-radius: 4px; text-decoration: none; background: #fff; }
+</style>
+{% endblock %}
+
+{% macro bloque(seccion_lista, titulo, total) %}
+  <details class="fila cuadre-bloque" id="bloque-{{ titulo | lower | replace(' ', '-') }}">
+    <summary><span class="nombre">{{ titulo }}</span><span class="num fuerte">{{ total | quetzales }}</span></summary>
+    <div class="cuadre-lineas">
+      {% for s in seccion_lista %}
+        <h4>{{ s.titulo }} <span class="suave">· {{ s.total | quetzales }}</span></h4>
+        {% for texto, monto in s.lineas %}
+          <div class="linea"><span>{{ texto }}</span><span>{{ monto | quetzales }}</span></div>
+        {% else %}
+          <p class="nota">Sin movimientos.</p>
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </details>
+{% endmacro %}
+
+{% block contenido %}
+{% set pestana = "cuadre" %}{% set mes_pestana = cuadre.mes %}{% include "_pestanas_finanzas.html" %}
+<div id="cuadre">
+  <div class="navegar-mes">
+    <a href="/finanzas/cuadre/{{ mes_anterior }}" aria-label="Mes anterior">← Anterior</a>
+    <h2>Cuadre de {{ titulo_mes }}</h2>
+    <a href="/finanzas/cuadre/{{ mes_siguiente }}" aria-label="Mes siguiente">Siguiente →</a>
+  </div>
+
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+
+  {% if cuadre.cerrado %}
+    <p class="mensaje">
+      <strong>Mes cerrado</strong> por {{ cuadre.cierre.cerrado_por.nombre if cuadre.cierre.cerrado_por else "—" }}
+      el {{ cuadre.cierre.fecha_cierre.strftime("%d/%m/%Y %H:%M") }}. Ya no acepta cambios.
+      {% if cuadre.cierre.nota %}<br>Nota: {{ cuadre.cierre.nota }}{% endif %}
+    </p>
+  {% endif %}
+
+  {% if cuadre.pendientes %}
+    <div class="mensaje alerta" role="alert">
+      <strong>⚠ {{ cuadre.pendientes | length }} pago(s) en «recibido» todavía no entran al cuadre.</strong>
+      Compruébalos o deshazlos en la pestaña «Mes» antes de cerrar:
+      <ul style="margin: 0.3rem 0 0">
+        {% for p in cuadre.pendientes %}<li>{{ p.nombre }} · {{ p.texto }} · {{ p.monto | quetzales }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  {% if cuadre.problema_saldo %}<p class="mensaje alerta">{{ cuadre.problema_saldo }}</p>{% endif %}
+
+  <div class="resumen">
+    <div><span>Saldo anterior</span><strong>{{ cuadre.saldo_anterior | quetzales if cuadre.saldo_anterior is not none else "—" }}</strong></div>
+    <div><span>Ingresos del mes</span><strong>{{ cuadre.suma_ingresos | quetzales }}</strong></div>
+    <div><span>Egresos del mes</span><strong>{{ cuadre.suma_egresos | quetzales }}</strong></div>
+    <div><span>Saldo actual</span><strong>{{ cuadre.saldo_actual | quetzales if cuadre.saldo_actual is not none else "—" }}</strong></div>
+  </div>
+
+  <div class="tabla-mes">
+    <div class="celdas cuatro encabezado" aria-hidden="true" style="grid-template-columns: 1fr auto"><span>Cuadre</span><span class="num">Monto</span></div>
+    <div class="grupo"><span>SALDO ANTERIOR{% if cuadre.saldo_anterior_manual %} <span class="suave">(escrito a mano: primer cierre)</span>{% endif %}</span>
+      <span class="num">{{ cuadre.saldo_anterior | quetzales if cuadre.saldo_anterior is not none else "—" }}</span></div>
+    {{ bloque(cuadre.ingresos, "Ingresos", cuadre.suma_ingresos) }}
+    <div class="grupo"><span>Suma total ingresos</span><span class="num">{{ cuadre.suma_total_ingresos | quetzales if cuadre.suma_total_ingresos is not none else "—" }}</span></div>
+    {{ bloque(cuadre.egresos, "Egresos", cuadre.suma_egresos) }}
+    <div class="grupo saldo-final"><span>SALDO ACTUAL</span><span class="num">{{ cuadre.saldo_actual | quetzales if cuadre.saldo_actual is not none else "—" }}</span></div>
+  </div>
+
+  <section class="seccion" style="margin-top: 1rem" id="conciliacion">
+    <h3 style="margin-top: 0">Conciliación</h3>
+    {% if cuadre.cerrado %}
+      <div class="linea"><span>Bancos</span><span>{{ cuadre.bancos | quetzales }}</span></div>
+      <div class="linea"><span>Efectivo</span><span>{{ cuadre.efectivo | quetzales }}</span></div>
+      <div class="linea total"><span>Saldo líquido</span><span>{{ cuadre.liquido | quetzales }}</span></div>
+      {% if cuadre.diferencia %}<p class="no-cuadra">Diferencia: {{ cuadre.diferencia | quetzales }}</p>{% else %}<p class="cuadra">✓ Cuadra al centavo.</p>{% endif %}
+      <div class="botones">
+        <a class="boton" href="/finanzas/cuadre/{{ cuadre.mes }}/pdf" target="_blank" rel="noopener">Ver PDF del acta</a>
+        <a class="boton" href="/finanzas/cuadre/{{ cuadre.mes }}/pdf?descargar=true">Descargar PDF</a>
+      </div>
+      {% if puede_reabrir %}
+        <details>
+          <summary>Reabrir el mes (solo coordinación, casos especiales)</summary>
+          <form method="post" action="/finanzas/cuadre/{{ cuadre.mes }}/reabrir"
+                hx-post="/finanzas/cuadre/{{ cuadre.mes }}/reabrir" hx-target="#cuadre" hx-select="#cuadre" hx-swap="outerHTML"
+                hx-confirm="¿Reabrir {{ titulo_mes }}? El mes volverá a aceptar cambios y quedará en la bitácora.">
+            <label>Motivo
+              <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: faltó registrar una factura de energía">
+            </label>
+            <button type="submit" class="secundario">Reabrir</button>
+          </form>
+        </details>
+      {% endif %}
+    {% else %}
+      <p class="suave">Escribe lo que hay en el banco y en caja. «Revisar» muestra si cuadra; «Cerrar el mes» lo congela y guarda el PDF.</p>
+      <form method="post" action="/finanzas/cuadre/{{ cuadre.mes }}/cerrar"
+            hx-post="/finanzas/cuadre/{{ cuadre.mes }}/cerrar" hx-target="#cuadre" hx-select="#cuadre" hx-swap="outerHTML"
+            hx-confirm="¿Cerrar {{ titulo_mes }}? Después ya no se podrán cambiar pagos, huéspedes ni egresos de este mes.">
+        <div class="conciliacion">
+          {% if cuadre.saldo_anterior_manual %}
+            <label>Saldo anterior (Q) — primer cierre: el del acta del mes pasado
+              <input type="text" name="saldo_anterior" inputmode="decimal" required value="{{ escrito.saldo_anterior }}" placeholder="0.00">
+            </label>
+          {% endif %}
+          <label>Bancos (Q)
+            <input type="text" name="bancos" inputmode="decimal" required value="{{ escrito.bancos }}" placeholder="0.00">
+          </label>
+          <label>Efectivo (Q)
+            <input type="text" name="efectivo" inputmode="decimal" required value="{{ escrito.efectivo }}" placeholder="0.00">
+          </label>
+        </div>
+        {% if cuadre.liquido is not none %}
+          <div style="margin-top: 0.75rem">
+            <div class="linea"><span>Saldo líquido (bancos + efectivo)</span><span>{{ cuadre.liquido | quetzales }}</span></div>
+            {% if cuadre.diferencia is none %}
+            {% elif cuadre.diferencia == 0 %}
+              <p class="cuadra">✓ Cuadra al centavo con el saldo actual.</p>
+            {% else %}
+              <p class="no-cuadra">No cuadra: diferencia de {{ cuadre.diferencia | quetzales }}. Para cerrar, explica la diferencia en la nota.</p>
+            {% endif %}
+          </div>
+        {% endif %}
+        <label>Nota (obligatoria solo si no cuadra)
+          <textarea name="nota" rows="2" maxlength="500">{{ escrito.nota }}</textarea>
+        </label>
+        <div class="botones">
+          <button type="button" class="secundario"
+                  hx-get="/finanzas/cuadre/{{ cuadre.mes }}" hx-include="closest form"
+                  hx-target="#cuadre" hx-select="#cuadre" hx-swap="outerHTML">Revisar</button>
+          <button type="submit" {{ "disabled" if cuadre.pendientes or cuadre.problema_saldo }}>Cerrar el mes</button>
+          <a class="boton" target="_blank" rel="noopener"
+             href="/finanzas/cuadre/{{ cuadre.mes }}/pdf?saldo_anterior={{ escrito.saldo_anterior | urlencode }}&bancos={{ escrito.bancos | urlencode }}&efectivo={{ escrito.efectivo | urlencode }}">Ver borrador en PDF</a>
+        </div>
+      </form>
+    {% endif %}
+  </section>
+
+  {% if historial %}
+    <section class="seccion" style="margin-top: 1rem">
+      <h3 style="margin-top: 0">Cierres anteriores (reabiertos)</h3>
+      {% for c in historial %}
+        <p class="pago-info">
+          Cerrado el {{ c.fecha_cierre.strftime("%d/%m/%Y") }} por {{ c.cerrado_por.nombre if c.cerrado_por else "—" }} (saldo {{ c.saldo | quetzales }}) ·
+          reabierto el {{ c.fecha_reapertura.strftime("%d/%m/%Y") }} por {{ c.reabierto_por.nombre if c.reabierto_por else "—" }}: {{ c.motivo_reapertura }}
+          · <a href="/finanzas/cierres/{{ c.id }}/pdf" target="_blank" rel="noopener">ver PDF</a>
+        </p>
+      {% endfor %}
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

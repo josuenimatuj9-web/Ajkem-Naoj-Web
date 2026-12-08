@@ -12,7 +12,7 @@
 | S2-04 | 2 | Botón de WhatsApp y marca de enviado | HU-07 | Hecho |
 | S3-01 | 3 | Registro de egresos por categoría y depósitos | HU-08 | Hecho |
 | S3-02 | 3 | Pagos atrasados con y sin mora | HU-12 | Hecho |
-| S3-03 | 3 | Cuadre automático, conciliación, cierre y PDF; prueba con julio | HU-09, HU-10 | Pendiente |
+| S3-03 | 3 | Cuadre automático, conciliación, cierre y PDF; prueba con julio | HU-09, HU-10 | Hecho |
 | S4-01 | 4 | Panel de coordinación: usuarios, comisiones, relevo, tarifas y bitácora (solo lectura, con filtros por mes y acción) | HU-02, HU-03, HU-11 | Pendiente |
 | S4-02 | 4 | Tablero de Proyectos y páginas básicas de las otras comisiones | HU-13, HU-14 | Pendiente |
 | S4-03 | 4 | Publicar en línea con HTTPS y respaldo diario | — | Pendiente |

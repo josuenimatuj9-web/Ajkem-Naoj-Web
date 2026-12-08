@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>{{ titulo }}</title>
+<style>
+  /* Formato del acta: carta, columnas de montos con "Q" alineada */
+  @page { size: letter; margin: 18mm 22mm; }
+  body { font-family: "Arial Narrow", "Liberation Sans Narrow", "DejaVu Sans Condensed", Arial, sans-serif; font-size: 10.5pt; color: #111; }
+  h1 { text-align: center; font-size: 11pt; margin: 0 0 2mm; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 0.6mm 0; vertical-align: bottom; }
+  .concepto { width: 46%; }
+  .q { width: 4%; text-align: left; }
+  .monto { width: 17%; text-align: right; font-variant-numeric: tabular-nums; }
+  .hueco { width: 6%; }
+  .fuerte td { font-weight: bold; }
+  .titulo td { font-weight: bold; padding-top: 1.2mm; }
+  .egresos-titulo td { font-weight: bold; padding-top: 1mm; }
+  .doble td.linea { border-top: 0.3mm solid #111; border-bottom: 0.9mm double #111; }
+  .simple td.linea { border-bottom: 0.3mm solid #111; }
+  .espacio td { height: 8mm; }
+  .borrador {
+    position: fixed; top: 95mm; left: 0; right: 0; text-align: center;
+    font-size: 64pt; font-weight: bold; color: rgba(200, 30, 30, 0.15); transform: rotate(-30deg);
+  }
+  .pie { margin-top: 8mm; font-size: 9pt; color: #444; }
+  .nota { margin-top: 3mm; font-size: 9.5pt; }
+</style>
+</head>
+<body>
+{% if borrador %}<div class="borrador">BORRADOR</div>{% endif %}
+{% macro q(monto) %}<td class="q">Q</td><td class="monto">{{ "{:,.2f}".format(monto) }}</td>{% endmacro %}
+{% macro vacio() %}<td class="q"></td><td class="monto"></td>{% endmacro %}
+<h1>{{ titulo }}{% if borrador %} (BORRADOR){% endif %}</h1>
+<table>
+  <tr class="fuerte">
+    <td class="concepto">SALDO ANTERIOR</td>{{ vacio() }}<td class="hueco"></td>
+    {% if cuadre.saldo_anterior is not none %}{{ q(cuadre.saldo_anterior) }}{% else %}<td class="q"></td><td class="monto">—</td>{% endif %}
+  </tr>
+  {% for seccion in cuadre.ingresos %}
+    <tr class="titulo"><td colspan="6">{{ seccion.titulo }}</td></tr>
+    {% for texto, monto in seccion.lineas %}
+      <tr><td class="concepto">{{ texto }}</td>{{ q(monto) }}<td class="hueco"></td>{{ vacio() }}</tr>
+    {% endfor %}
+  {% endfor %}
+  <tr class="fuerte"><td class="concepto">Suma de ingresos</td>{{ q(cuadre.suma_ingresos) }}<td class="hueco"></td>{{ vacio() }}</tr>
+  <tr class="fuerte">
+    <td class="concepto">Suma total ingresos</td>
+    {% if cuadre.suma_total_ingresos is not none %}{{ q(cuadre.suma_total_ingresos) }}{% else %}{{ vacio() }}{% endif %}
+    <td class="hueco"></td>{{ vacio() }}
+  </tr>
+  <tr class="egresos-titulo"><td></td><td colspan="3"></td><td colspan="2" style="text-align: left">EGRESOS</td></tr>
+  {% for seccion in cuadre.egresos %}
+    <tr class="titulo"><td colspan="6">{{ seccion.titulo }}</td></tr>
+    {% for texto, monto in seccion.lineas %}
+      <tr><td class="concepto">{{ texto }}</td>{{ vacio() }}<td class="hueco"></td>{{ q(monto) }}</tr>
+    {% endfor %}
+  {% endfor %}
+  <tr class="fuerte simple"><td class="concepto">Suma de egresos</td>{{ vacio() }}<td class="hueco"></td><td class="q linea">Q</td><td class="monto linea">{{ "{:,.2f}".format(cuadre.suma_egresos) }}</td></tr>
+  <tr class="fuerte doble">
+    <td class="concepto">SALDO ACTUAL</td>{{ vacio() }}<td class="hueco"></td>
+    {% if cuadre.saldo_actual is not none %}<td class="q linea">Q</td><td class="monto linea">{{ "{:,.2f}".format(cuadre.saldo_actual) }}</td>{% else %}{{ vacio() }}{% endif %}
+  </tr>
+  <tr class="espacio"><td colspan="6"></td></tr>
+  <tr class="fuerte"><td class="concepto">Bancos:</td>{{ vacio() }}<td class="hueco"></td>{% if cuadre.bancos is not none %}{{ q(cuadre.bancos) }}{% else %}{{ vacio() }}{% endif %}</tr>
+  <tr class="fuerte simple"><td class="concepto">Efectivo:</td>{{ vacio() }}<td class="hueco"></td>{% if cuadre.efectivo is not none %}<td class="q linea">Q</td><td class="monto linea">{{ "{:,.2f}".format(cuadre.efectivo) }}</td>{% else %}{{ vacio() }}{% endif %}</tr>
+  <tr class="fuerte doble"><td class="concepto">Saldo líquido:</td>{{ vacio() }}<td class="hueco"></td>{% if cuadre.liquido is not none %}<td class="q linea">Q</td><td class="monto linea">{{ "{:,.2f}".format(cuadre.liquido) }}</td>{% else %}{{ vacio() }}{% endif %}</tr>
+</table>
+{% if cuadre.diferencia %}<p class="nota"><strong>Diferencia:</strong> Q{{ "{:,.2f}".format(cuadre.diferencia) }}{% if cuadre.cierre and cuadre.cierre.nota %}. Nota: {{ cuadre.cierre.nota }}{% endif %}</p>{% endif %}
+{% if cuadre.cierre %}
+  <p class="pie">Cerrado por {{ cerrado_por or (cuadre.cierre.cerrado_por.nombre if cuadre.cierre.cerrado_por else "—") }} el {{ cuadre.cierre.fecha_cierre.strftime("%d/%m/%Y %H:%M") }}.</p>
+{% endif %}
+</body>
+</html>
