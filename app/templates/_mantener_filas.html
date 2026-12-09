@@ -1,0 +1,47 @@
+{# Mantiene abiertas las filas (details.fila) y en el mismo lugar de la pantalla tras cada cambio con HTMX. #}
+<script>
+  // Recordar qué filas estaban abiertas para volver a abrirlas tras cada cambio
+  const CLAVE_ABIERTAS = "filas-abiertas";
+  document.addEventListener("toggle", (evento) => {
+    const fila = evento.target;
+    if (!fila.matches || !fila.matches("details.fila")) return;
+    const abiertas = new Set(JSON.parse(sessionStorage.getItem(CLAVE_ABIERTAS) || "[]"));
+    fila.open ? abiertas.add(fila.id) : abiertas.delete(fila.id);
+    sessionStorage.setItem(CLAVE_ABIERTAS, JSON.stringify([...abiertas]));
+  }, true);
+  function reabrirFilas() {
+    for (const id of JSON.parse(sessionStorage.getItem(CLAVE_ABIERTAS) || "[]")) {
+      const fila = document.getElementById(id);
+      if (fila) fila.open = true;
+    }
+  }
+  document.addEventListener("DOMContentLoaded", reabrirFilas);
+
+  // Después de cada cambio la página se vuelve a dibujar con las filas cerradas
+  // (por un momento es más corta) y el navegador saltaba hacia abajo. Por eso se
+  // recuerda la fila donde se trabajaba y se deja en el mismo lugar de la pantalla.
+  let anclaFila = null;   // id de la fila donde se hizo la acción
+  let anclaAltura = 0;    // a qué altura de la pantalla estaba esa fila
+  let anclaScroll = 0;    // posición de la página, si la acción no fue en una fila
+  let pendienteDeUbicar = false;
+  document.addEventListener("htmx:beforeRequest", (evento) => {
+    const fila = evento.target.closest && evento.target.closest("details.fila");
+    anclaFila = fila ? fila.id : null;
+    anclaAltura = fila ? fila.getBoundingClientRect().top : 0;
+    anclaScroll = window.scrollY;
+    pendienteDeUbicar = true;
+  });
+  function ubicarDespuesDelCambio() {
+    reabrirFilas();
+    if (!pendienteDeUbicar) return;
+    pendienteDeUbicar = false;
+    const fila = anclaFila && document.getElementById(anclaFila);
+    if (fila) {
+      window.scrollBy(0, fila.getBoundingClientRect().top - anclaAltura);
+    } else {
+      window.scrollTo(0, anclaScroll);
+    }
+  }
+  document.addEventListener("htmx:afterSwap", ubicarDespuesDelCambio);
+  document.addEventListener("htmx:afterSettle", ubicarDespuesDelCambio);
+</script>

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block titulo %}Bitácora · Coordinación · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}{% include "_estilos_finanzas.html" %}
+<style>
+  .filtros { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: flex-end; margin-bottom: 1rem; }
+  .filtros label { margin: 0; }
+  .filtros select, .filtros input { padding: 0.45rem; font-size: 1rem; border: 1px solid var(--borde); border-radius: 4px; background: #fff; }
+  .filtros button { margin: 0; }
+  .celdas.registro { grid-template-columns: 130px minmax(140px, 1fr) minmax(150px, 1fr) 2fr; align-items: start; border-top: 1px solid var(--borde); font-size: 0.92rem; }
+  @media (max-width: 700px) { .celdas.registro { grid-template-columns: 1fr; gap: 0.1rem; } }
+  .paginas { display: flex; justify-content: space-between; align-items: center; margin-top: 0.75rem; }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<h2 style="margin-top: 0">Coordinación</h2>
+{% set pestana = "bitacora" %}{% include "_pestanas_coordinacion.html" %}
+<div id="panel">
+  <p class="suave">Todo lo que se cambia en el sistema queda aquí: quién, qué y cuándo. Solo se puede consultar.</p>
+  <form class="filtros" method="get" action="/coordinacion/bitacora"
+        hx-get="/coordinacion/bitacora" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML" hx-push-url="true">
+    <label>Mes<br><input type="month" name="mes" value="{{ mes }}"></label>
+    <label>Acción<br>
+      <select name="accion">
+        <option value="">Todas</option>
+        {% for a in acciones %}<option value="{{ a }}" {{ "selected" if a == accion }}>{{ nombre_accion(a) }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Filtrar</button>
+    {% if mes or accion %}<a href="/coordinacion/bitacora">Quitar filtros</a>{% endif %}
+  </form>
+
+  <p class="suave">{{ resultado.total }} registro(s).</p>
+  <div class="tabla-mes">
+    <div class="celdas registro encabezado" aria-hidden="true"><span>Fecha</span><span>Quién</span><span>Acción</span><span>Detalle</span></div>
+    {% for r in resultado.registros %}
+      <div class="celdas registro">
+        <span>{{ r.fecha.strftime("%d/%m/%Y %H:%M") }}</span>
+        <span>{{ r.integrante.nombre if r.integrante else "Sistema" }}</span>
+        <span>{{ nombre_accion(r.accion) }}</span>
+        <span class="suave">{{ r.detalle or "" }}</span>
+      </div>
+    {% else %}
+      <p class="nota" style="padding: 0.5rem 0.75rem">No hay registros con esos filtros.</p>
+    {% endfor %}
+  </div>
+
+  {% if resultado.paginas > 1 %}
+    {% set filtros = "&mes=" ~ (mes | urlencode) ~ "&accion=" ~ (accion | urlencode) %}
+    <div class="paginas">
+      {% if resultado.pagina > 1 %}<a href="/coordinacion/bitacora?pagina={{ resultado.pagina - 1 }}{{ filtros }}">← Más recientes</a>{% else %}<span></span>{% endif %}
+      <span class="suave">Página {{ resultado.pagina }} de {{ resultado.paginas }}</span>
+      {% if resultado.pagina < resultado.paginas %}<a href="/coordinacion/bitacora?pagina={{ resultado.pagina + 1 }}{{ filtros }}">Más antiguos →</a>{% else %}<span></span>{% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

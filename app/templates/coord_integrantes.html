@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+
+{% block titulo %}Integrantes · Coordinación · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}{% include "_estilos_finanzas.html" %}
+<style>
+  .celdas.personas { grid-template-columns: minmax(170px, 2fr) minmax(150px, 2fr) minmax(110px, 1fr) 110px; }
+  @media (max-width: 700px) { .celdas.personas { grid-template-columns: 1fr auto; } }
+  .etiqueta { font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: #e3ecf7; color: #1d3a63; margin-left: 0.3rem; }
+  .etiqueta.coord { background: #d5ecdc; color: #1f5135; }
+  .etiqueta.inactivo { background: #eceae3; color: #52606d; }
+  .comisiones-lista { list-style: none; padding: 0; margin: 0.25rem 0; }
+  .comisiones-lista li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.1rem 0; }
+  .comisiones-lista form { margin: 0; }
+  .comisiones-lista button { margin: 0; padding: 0.15rem 0.6rem; font-size: 0.85rem; }
+  .casillas { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+  .casillas label { display: flex; align-items: center; gap: 0.3rem; font-weight: 400; margin-top: 0.3rem; }
+  details input[type=password], details input[type=tel] {
+    width: 100%; padding: 0.5rem; font-size: 1rem; border: 1px solid var(--borde); border-radius: 4px;
+  }
+</style>
+{% endblock %}
+
+{% macro campos_datos(i=none) %}
+  <label>Nombre completo
+    <input type="text" name="nombre" required maxlength="120" value="{{ i.nombre if i else '' }}">
+  </label>
+  <label>Teléfono (8 dígitos, para WhatsApp)
+    <input type="tel" name="telefono" maxlength="15" inputmode="numeric" value="{{ (i.telefono or '') if i else '' }}">
+  </label>
+  <label>Carrera
+    <input type="text" name="carrera" maxlength="120" value="{{ (i.carrera or '') if i else '' }}">
+  </label>
+  <label>Fecha de ingreso al colectivo
+    <input type="date" name="fecha_ingreso" value="{{ i.fecha_ingreso.isoformat() if i and i.fecha_ingreso else (hoy.isoformat() if not i else '') }}">
+  </label>
+{% endmacro %}
+
+{% block contenido %}
+<h2 style="margin-top: 0">Coordinación</h2>
+{% set pestana = "integrantes" %}{% include "_pestanas_coordinacion.html" %}
+<div id="panel">
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+
+  {% set activos = fichas | selectattr("integrante.activo") | list %}
+  <div class="resumen">
+    <div><span>Integrantes activos</span><strong>{{ activos | length }}</strong></div>
+    <div><span>Desactivados</span><strong>{{ (fichas | length) - (activos | length) }}</strong></div>
+    {% for c in comisiones %}
+      <div><span>{{ c.nombre }}</span><strong>{{ conteo[c.id] }}</strong></div>
+    {% endfor %}
+  </div>
+
+  <details class="seccion" style="margin-bottom: 1rem" {{ "open" if error and "usuario" in error }}>
+    <summary>Agregar integrante</summary>
+    <form method="post" action="/coordinacion/integrantes/nuevo"
+          hx-post="/coordinacion/integrantes/nuevo" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML">
+      {{ campos_datos() }}
+      <label>Usuario para entrar (minúsculas, sin tildes; ej.: juan.perez)
+        <input type="text" name="usuario" required maxlength="50" autocomplete="off" autocapitalize="none">
+      </label>
+      <fieldset style="border: none; padding: 0; margin-top: 0.75rem">
+        <legend style="font-weight: 600">Comisiones (al menos una)</legend>
+        <div class="casillas">
+          {% for c in comisiones %}<label><input type="checkbox" name="comisiones" value="{{ c.id }}"> {{ c.nombre }}</label>{% endfor %}
+        </div>
+      </fieldset>
+      <label>Contraseña común inicial (la cambia en «Mi perfil» si quiere)
+        <input type="password" name="contrasena" required minlength="8" autocomplete="new-password">
+      </label>
+      <button type="submit">Agregar integrante</button>
+    </form>
+  </details>
+
+  <div class="tabla-mes">
+    <div class="celdas personas encabezado" aria-hidden="true">
+      <span>Integrante</span><span class="opcional">Comisiones</span><span class="opcional">Usuario</span><span>Estado</span>
+    </div>
+    {% for f in fichas %}
+      {% set i = f.integrante %}
+      <details class="fila" id="persona-{{ i.id }}">
+        <summary class="celdas personas {{ 'anulado' if not i.activo }}">
+          <span class="nombre">{{ i.nombre }}</span>
+          <span class="opcional">{{ f.comisiones | map(attribute="comision.nombre") | join(", ") or "—" }}</span>
+          <span class="opcional">{{ i.usuario }}</span>
+          <span>
+            {% if not i.activo %}<span class="etiqueta inactivo">inactivo</span>
+            {% elif f.es_coordinador %}<span class="etiqueta coord">coordinador</span>
+            {% elif i.es_tecnico %}<span class="etiqueta">técnico</span>
+            {% else %}<span class="etiqueta">activo</span>{% endif %}
+          </span>
+        </summary>
+        <div class="detalle">
+          <div class="bloque">
+            <h4>Datos</h4>
+            <p class="pago-info">
+              Usuario: {{ i.usuario }}<br>
+              Teléfono: {{ i.telefono or "—" }}<br>
+              Carrera: {{ i.carrera or "—" }}<br>
+              Ingreso: {{ i.fecha_ingreso.strftime("%d/%m/%Y") if i.fecha_ingreso else "—" }}
+              {% if f.deposito_vigente %}<br>Depósito sin devolver: {{ f.deposito_vigente | quetzales }}{% endif %}
+            </p>
+            <h4>Comisiones</h4>
+            <ul class="comisiones-lista">
+              {% for m in f.comisiones %}
+                <li>
+                  <span>{{ m.comision.nombre }} <span class="suave">desde {{ m.desde.strftime("%d/%m/%Y") }}</span></span>
+                  {% if f.comisiones | length > 1 %}
+                    <form method="post" action="/coordinacion/membresias/{{ m.id }}/quitar"
+                          hx-post="/coordinacion/membresias/{{ m.id }}/quitar" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML">
+                      <button type="submit" class="secundario">Quitar</button>
+                    </form>
+                  {% endif %}
+                </li>
+              {% else %}
+                <li class="suave">Sin comisión vigente.</li>
+              {% endfor %}
+            </ul>
+            {% if f.anteriores %}
+              <p class="nota">Antes: {% for m in f.anteriores %}{{ m.comision.nombre }} ({{ m.desde.strftime("%d/%m/%Y") }}{% if m.hasta %} – {{ m.hasta.strftime("%d/%m/%Y") }}{% endif %}){{ ", " if not loop.last }}{% endfor %}</p>
+            {% endif %}
+          </div>
+          <div class="bloque">
+            <h4>Acciones</h4>
+            {% set libres = comisiones | rejectattr("id", "in", f.comisiones | map(attribute="comision_id") | list) | list %}
+            {% if libres %}
+              <details>
+                <summary>Asignar comisión</summary>
+                <form method="post" action="/coordinacion/integrantes/{{ i.id }}/comisiones"
+                      hx-post="/coordinacion/integrantes/{{ i.id }}/comisiones" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML">
+                  <label>Comisión
+                    <select name="comision_id" required>
+                      {% for c in libres %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}
+                    </select>
+                  </label>
+                  <button type="submit">Asignar</button>
+                </form>
+              </details>
+            {% endif %}
+            <details>
+              <summary>Editar datos</summary>
+              <form method="post" action="/coordinacion/integrantes/{{ i.id }}/editar"
+                    hx-post="/coordinacion/integrantes/{{ i.id }}/editar" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML">
+                {{ campos_datos(i) }}
+                <button type="submit">Guardar</button>
+              </form>
+            </details>
+            {% if i.activo and not (i.es_tecnico and not visitante.integrante.es_tecnico) %}
+              <details>
+                <summary>Restablecer contraseña</summary>
+                <form method="post" action="/coordinacion/integrantes/{{ i.id }}/contrasena"
+                      hx-post="/coordinacion/integrantes/{{ i.id }}/contrasena" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML">
+                  <label>Contraseña común (o una nueva)
+                    <input type="password" name="contrasena" required minlength="8" autocomplete="new-password">
+                  </label>
+                  <button type="submit">Restablecer</button>
+                </form>
+              </details>
+            {% endif %}
+            {% if i.activo and not i.es_tecnico %}
+              <details>
+                <summary>Desactivar</summary>
+                {% if f.es_coordinador %}
+                  <p class="nota">Es coordinador en funciones: primero haz el relevo en la pestaña «Coordinación».</p>
+                {% else %}
+                  <form method="post" action="/coordinacion/integrantes/{{ i.id }}/desactivar"
+                        hx-post="/coordinacion/integrantes/{{ i.id }}/desactivar" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML">
+                    <label>Motivo
+                      <input type="text" name="motivo" required maxlength="200" placeholder="Ej.: se retiró del colectivo">
+                    </label>
+                    <p class="nota">Ya no podrá entrar ni recibirá cuota. Sus pagos y recibos se conservan.</p>
+                    <button type="submit" class="secundario">Desactivar</button>
+                  </form>
+                {% endif %}
+              </details>
+            {% elif not i.activo %}
+              <form method="post" action="/coordinacion/integrantes/{{ i.id }}/reactivar"
+                    hx-post="/coordinacion/integrantes/{{ i.id }}/reactivar" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML">
+                <button type="submit">Reactivar</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </details>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block guiones %}{% include "_mantener_filas.html" %}{% endblock %}

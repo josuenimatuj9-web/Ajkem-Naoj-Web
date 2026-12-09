@@ -1,4 +1,4 @@
-"""Páginas de cada comisión y de coordinación (se llenan en los sprints 2 a 4)."""
+"""Páginas de cada comisión (el panel de coordinación está en rutas/coordinacion.py)."""
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
@@ -22,9 +22,3 @@ def ver_comision(direccion: str, request: Request, visitante: Visitante = Depend
         return RedirectResponse(PANTALLA_PROPIA[nombre], status_code=303)
     return pagina(request, "comision.html", visitante, comision=nombre)
 
-
-@router.get("/coordinacion")
-def ver_coordinacion(request: Request, visitante: Visitante = Depends(visitante_actual)):
-    if not visitante.acceso.ve_coordinacion:
-        raise SinPermiso
-    return pagina(request, "comision.html", visitante, comision="Coordinación")

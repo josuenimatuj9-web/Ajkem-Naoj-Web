@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block titulo %}Relevo · Coordinación · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}{% include "_estilos_finanzas.html" %}
+<style>
+  .alerta { border-left: 5px solid #d39e00; background: #fff8e1; }
+  .coordinadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; }
+  .relevo label.opcion { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; }
+  .relevo select, .relevo input[type=date] {
+    width: 100%; padding: 0.5rem; font-size: 1rem; border: 1px solid var(--borde); border-radius: 4px; background: #fff;
+  }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<h2 style="margin-top: 0">Coordinación</h2>
+{% set pestana = "relevo" %}{% include "_pestanas_coordinacion.html" %}
+<div id="panel">
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+
+  {% if toca %}
+    <p class="mensaje alerta">
+      ⏰ El periodo de la coordinación termina el <strong>{{ toca.strftime("%d/%m/%Y") }}</strong>: toca hacer el relevo.
+      Los coordinadores actuales siguen en funciones hasta que se registre.
+    </p>
+  {% endif %}
+
+  <h3>Coordinadores en funciones</h3>
+  <div class="coordinadores">
+    {% for p in actuales %}
+      <div class="seccion">
+        <strong>{{ p.integrante.nombre }}</strong><br>
+        <span class="suave">Desde {{ p.desde.strftime("%d/%m/%Y") }} · fin previsto {{ fin_previsto(p).strftime("%d/%m/%Y") }}</span>
+      </div>
+    {% else %}
+      <p class="error">No hay coordinadores registrados.</p>
+    {% endfor %}
+  </div>
+
+  <details class="seccion relevo" style="margin-top: 1rem" {{ "open" if error }}>
+    <summary>Hacer relevo</summary>
+    <p class="suave">Marca a quién se reemplaza (a los 2 al terminar el periodo, o a 1 si se retira) y elige un entrante por cada uno.
+      Los que salen siguen en su comisión. Siempre quedan 2 coordinadores.</p>
+    <form method="post" action="/coordinacion/relevo"
+          hx-post="/coordinacion/relevo" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML"
+          hx-confirm="¿Registrar el relevo? Los entrantes tendrán acceso de coordinación desde la fecha indicada.">
+      <fieldset style="border: none; padding: 0">
+        <legend style="font-weight: 600">Salen</legend>
+        {% for p in actuales %}
+          <label class="opcion"><input type="checkbox" name="salientes" value="{{ p.integrante_id }}" checked> {{ p.integrante.nombre }}</label>
+        {% endfor %}
+      </fieldset>
+      {% for n in range(actuales | length or 2) %}
+        <label>Entrante {{ n + 1 }}{% if n > 0 %} (déjalo vacío si solo sale uno){% endif %}
+          <select name="entrantes">
+            <option value="">— Elige —</option>
+            {% for c in candidatos %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}
+          </select>
+        </label>
+      {% endfor %}
+      <label>Fecha de inicio de los entrantes
+        <input type="date" name="inicio" required max="{{ hoy.isoformat() }}" value="{{ hoy.isoformat() }}">
+      </label>
+      <button type="submit">Registrar relevo</button>
+    </form>
+  </details>
+
+  <h3>Historial</h3>
+  <div class="tabla-mes">
+    {% for p in historial %}
+      <div class="celdas cuatro" style="grid-template-columns: 1fr auto; border-top: 1px solid var(--borde)">
+        <span>{{ p.integrante.nombre }}</span>
+        <span class="suave">{{ p.desde.strftime("%d/%m/%Y") }} – {{ p.hasta.strftime("%d/%m/%Y") if p.hasta else "en funciones" }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

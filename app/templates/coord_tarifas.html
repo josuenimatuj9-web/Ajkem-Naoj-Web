@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block titulo %}Tarifas · Coordinación · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}{% include "_estilos_finanzas.html" %}
+<style>
+  .tarifas select, .tarifas input[type=month] {
+    width: 100%; padding: 0.5rem; font-size: 1rem; border: 1px solid var(--borde); border-radius: 4px; background: #fff;
+  }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<h2 style="margin-top: 0">Coordinación</h2>
+{% set pestana = "tarifas" %}{% include "_pestanas_coordinacion.html" %}
+<div id="panel">
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+
+  <div class="resumen">
+    {% for tipo, lineas in tarifas.items() %}
+      {% set actual = lineas | selectattr("vigente") | first %}
+      <div><span>{{ nombres[tipo] }}</span><strong>{{ actual.tarifa.monto | quetzales if actual else "—" }}</strong></div>
+    {% endfor %}
+  </div>
+  <p class="suave" style="margin-top: 0">Tarifas que aplican en {{ titulo_mes }}.</p>
+
+  <details class="seccion tarifas" style="margin-bottom: 1rem" {{ "open" if error }}>
+    <summary>Cambiar una tarifa</summary>
+    <form method="post" action="/coordinacion/tarifas"
+          hx-post="/coordinacion/tarifas" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML">
+      <label>Tarifa
+        <select name="tipo" required>
+          {% for tipo, nombre in nombres.items() %}<option value="{{ tipo }}">{{ nombre }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Monto nuevo (Q)
+        <input type="text" name="monto" required inputmode="decimal" placeholder="0.00">
+      </label>
+      <label>Aplica desde el mes
+        <input type="month" name="desde" required value="{{ mes_sugerido }}">
+      </label>
+      <p class="nota">Solo desde un mes que todavía no se ha abierto. Los meses abiertos, los recibos y los cuadres anteriores no cambian.</p>
+      <button type="submit">Guardar tarifa</button>
+    </form>
+  </details>
+
+  <div class="tabla-mes">
+    {% for tipo, lineas in tarifas.items() %}
+      <div class="grupo"><span>{{ nombres[tipo] }}</span><span></span></div>
+      {% for l in lineas %}
+        <div class="celdas" style="grid-template-columns: 1fr auto auto; border-top: 1px solid var(--borde)">
+          <span>Desde {{ nombre_mes(l.tarifa.vigente_desde) }}</span>
+          <span>{% if l.vigente %}<span class="estado comprobado">vigente</span>{% elif l.tarifa.vigente_desde > (lineas | selectattr("vigente") | map(attribute="tarifa.vigente_desde") | first | default("")) %}<span class="estado recibido">programada</span>{% else %}<span class="estado">anterior</span>{% endif %}</span>
+          <span class="num">{{ l.tarifa.monto | quetzales }}</span>
+        </div>
+      {% else %}
+        <p class="nota" style="padding: 0.3rem 0.75rem">Sin tarifa.</p>
+      {% endfor %}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
