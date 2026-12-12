@@ -26,7 +26,7 @@ TABLAS_DEL_PRD = {
     "bitacora",
 }
 # Tablas agregadas después del PRD
-TABLAS_NUEVAS = {"comprobantes"}  # S2-02: imágenes de boletas
+TABLAS_NUEVAS = {"comprobantes", "reglamentos"}  # S2-02: boletas; S4-02: reglamento en PDF
 
 
 def crear_integrante(sesion, usuario="prueba"):

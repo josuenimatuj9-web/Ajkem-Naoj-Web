@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block titulo %}Reglamento · Colectivo Ajkem Na'oj{% endblock %}
+
+{% block estilos %}{% include "_estilos_finanzas.html" %}
+<style>
+  .visor { width: 100%; height: 75vh; border: 1px solid var(--borde); border-radius: 8px; background: #fff; }
+  .formulario input[type=file], .formulario input[type=text] { width: 100%; padding: 0.5rem; font-size: 1rem; }
+  ul.versiones { list-style: none; padding: 0; margin: 0; }
+  ul.versiones li { padding: 0.45rem 0.75rem; border-top: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+  ul.versiones li:first-child { border-top: none; }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<h2 style="margin-bottom: 0.25rem">Reglamento del colectivo</h2>
+<div id="reglamento">
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+
+  {% if vigente %}
+    <p class="suave" style="margin-top: 0">
+      Versión del {{ vigente.fecha.strftime("%d/%m/%Y") }}{% if vigente.nota %} · {{ vigente.nota }}{% endif %}.
+      <a href="/reglamento/{{ vigente.id }}/pdf" target="_blank" rel="noopener">Abrir en otra pestaña</a> ·
+      <a href="/reglamento/{{ vigente.id }}/pdf?descargar=1">Descargar</a>
+    </p>
+    <iframe class="visor" src="/reglamento/{{ vigente.id }}/pdf" title="Reglamento del colectivo"></iframe>
+  {% else %}
+    <p class="suave">Todavía no se ha subido el reglamento.{% if puede_cambiar %} Súbelo aquí abajo en PDF.{% endif %}</p>
+  {% endif %}
+
+  {% if puede_cambiar %}
+    <details class="seccion formulario" style="margin-top: 1rem" {{ "open" if error or not vigente }}>
+      <summary>{{ "Subir una versión nueva" if vigente else "Subir el reglamento" }}</summary>
+      <form method="post" action="/reglamento" enctype="multipart/form-data">
+        <label>Archivo PDF (máximo 10 MB)
+          <input type="file" name="archivo" accept="application/pdf,.pdf" required>
+        </label>
+        <label>¿Qué cambió?{% if not vigente %} (opcional){% endif %}
+          <input type="text" name="nota" maxlength="300" placeholder="Ej.: artículo 5 aprobado en la reunión del 3 de diciembre">
+        </label>
+        <p class="nota">La versión anterior no se borra: queda en la lista de versiones.</p>
+        <button type="submit">Subir</button>
+      </form>
+    </details>
+  {% endif %}
+
+  {% if versiones | length > 1 %}
+    <h3>Versiones anteriores</h3>
+    <div class="tabla-mes">
+      <ul class="versiones">
+        {% for v in versiones[1:] %}
+          <li>
+            <span>{{ v.fecha.strftime("%d/%m/%Y") }} · {{ v.nota or "Primera versión" }}
+              <span class="nota">(subió {{ v.subido_por.nombre if v.subido_por else "—" }})</span></span>
+            <a href="/reglamento/{{ v.id }}/pdf" target="_blank" rel="noopener">Ver PDF</a>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

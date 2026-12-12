@@ -2,6 +2,14 @@
 
 {% block titulo %}Inicio · Colectivo Ajkem Na'oj{% endblock %}
 
+{% block estilos %}
+<style>
+  ul.anuncios { list-style: none; padding: 0; }
+  ul.anuncios li { background: #fff; border: 1px solid var(--borde); border-left: 4px solid var(--acento); border-radius: 6px; padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; }
+  .texto-anuncio { white-space: pre-line; margin-top: 0.25rem; }
+</style>
+{% endblock %}
+
 {% block contenido %}
   <h2>Hola, {{ visitante.integrante.nombre }}</h2>
   {% if visitante.acceso.es_tecnico %}<p class="suave">Entraste como técnico: ves todo el sistema.</p>
@@ -14,5 +22,20 @@
       <li><a href="{{ direccion }}">{{ texto }}</a></li>
     {% endfor %}
   </ul>
+  {% if anuncios %}
+    <h3>Últimos anuncios</h3>
+    <ul class="anuncios">
+      {% for a in anuncios %}
+        <li>
+          <strong>{{ a.titulo }}</strong>
+          <span class="suave">· {{ a.fecha.strftime("%d/%m/%Y") }}{% if a.autor %} · {{ a.autor.nombre }}{% endif %}</span>
+          {% if a.texto %}<div class="texto-anuncio">{{ a.texto | truncate(220) }}</div>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    <p><a href="/comision/proyectos">Ver el tablero completo</a></p>
+  {% endif %}
+  <p>📄 <a href="/reglamento">Reglamento del colectivo</a></p>
+
   <p class="suave">Puedes cambiar tu contraseña cuando quieras en <a href="/perfil">Mi perfil</a>.</p>
 {% endblock %}

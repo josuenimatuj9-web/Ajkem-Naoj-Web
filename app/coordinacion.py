@@ -487,6 +487,12 @@ NOMBRES_ACCION = {
     "anular_deposito": "Depósito anulado",
     "cerrar_mes": "Mes cerrado",
     "reabrir_mes": "Mes reabierto",
+    "publicar": "Publicado",
+    "editar_publicacion": "Publicación editada",
+    "cambiar_estado": "Cambio de estado",
+    "archivar_publicacion": "Publicación archivada",
+    "restaurar_publicacion": "Publicación mostrada de nuevo",
+    "subir_reglamento": "Reglamento actualizado",
 }
 POR_PAGINA = 50
 

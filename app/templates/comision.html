@@ -2,7 +2,199 @@
 
 {% block titulo %}{{ comision }} · Colectivo Ajkem Na'oj{% endblock %}
 
+{% block estilos %}{% include "_estilos_finanzas.html" %}
+<style>
+  .lista { margin-bottom: 1.75rem; }
+  .lista h3 { margin: 0 0 0.5rem; }
+  .celdas.pub { grid-template-columns: minmax(160px, 2.4fr) minmax(110px, 1fr) 96px 128px; }
+  .celdas.pub.sin-estado { grid-template-columns: minmax(160px, 2.4fr) minmax(110px, 1fr) 96px; }
+  @media (max-width: 700px) {
+    .celdas.pub { grid-template-columns: 1fr auto; }
+    .celdas.pub.sin-estado { grid-template-columns: 1fr auto; }
+    .celdas.pub.sin-estado .fecha { display: block; }
+  }
+  .celdas.pub .fecha { font-size: 0.9rem; color: var(--suave); }
+  .texto { white-space: pre-line; margin: 0.25rem 0 0.5rem; }
+  .cerrada .nombre { color: var(--suave); }
+  .estado.e-planificacion, .estado.e-en_marcha, .estado.e-en_proceso { background: #fbecc0; color: #6b4e00; }
+  .estado.e-terminado, .estado.e-resuelto { background: #d5ecdc; color: #1f5135; }
+  .estado.e-pendiente { background: #f6d9d4; color: #7a2418; }
+  .estado.e-cancelado { background: #eceae3; color: var(--suave); text-decoration: line-through; }
+  ul.historial { list-style: none; padding: 0; margin: 0.25rem 0; font-size: 0.85rem; }
+  ul.historial li { padding: 0.2rem 0; border-bottom: 1px dotted var(--borde); }
+  ul.historial .cuando { color: var(--suave); }
+  .formulario select, .formulario input[type=date], .formulario textarea {
+    width: 100%; padding: 0.5rem; font-size: 1rem; border: 1px solid var(--borde); border-radius: 4px; background: #fff; font-family: inherit;
+  }
+  .formulario textarea { min-height: 5rem; resize: vertical; }
+  button.secundario { background: #fff; color: var(--acento); border: 1px solid var(--acento); }
+</style>
+{% endblock %}
+
+{# Campos del formulario de una publicación (nueva o para editar) #}
+{% macro campos(tipo, p=None) %}
+  <label>Título
+    <input type="text" name="titulo" required maxlength="200" value="{{ p.titulo if p else '' }}">
+  </label>
+  {% if tipo.con_lugar %}
+    <label>Lugar
+      <input type="text" name="lugar" required maxlength="120" placeholder="Ej.: baño del segundo nivel" value="{{ (p.lugar or '') if p else '' }}">
+    </label>
+  {% endif %}
+  <label>{{ "Descripción" if tipo.estados else "Texto" }}
+    <textarea name="texto">{{ (p.texto or '') if p else '' }}</textarea>
+  </label>
+  {% if tipo.con_responsable %}
+    <label>Responsable
+      <select name="responsable_id">
+        <option value="">— Sin asignar —</option>
+        {% for i in integrantes %}
+          <option value="{{ i.id }}" {{ "selected" if p and p.responsable_id == i.id }}>{{ i.nombre }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  {% endif %}
+  {% if tipo.con_fecha_meta %}
+    <label>Fecha prevista (opcional)
+      <input type="date" name="fecha_meta" value="{{ p.fecha_meta.isoformat() if p and p.fecha_meta else '' }}">
+    </label>
+  {% endif %}
+{% endmacro %}
+
+{# Atributos para que cada formulario cambie solo el tablero, sin recargar la página #}
+{% macro htmx(accion) %}method="post" action="{{ accion }}" hx-post="{{ accion }}" hx-target="#tablero" hx-select="#tablero" hx-swap="outerHTML"{% endmacro %}
+
+{% macro fila(p, tipo) %}
+  <details class="fila {{ 'cerrada' if p.estado in ESTADOS_CERRADOS }}" id="pub-{{ p.id }}">
+    <summary class="celdas pub {{ 'sin-estado' if not tipo.estados }}">
+      <span class="nombre">{{ p.titulo }}</span>
+      <span class="opcional">
+        {% if tipo.estados %}{{ p.responsable.nombre if p.responsable else "Sin responsable" }}
+        {% else %}{{ p.autor.nombre if p.autor else "—" }}{% endif %}
+      </span>
+      <span class="fecha {{ 'opcional' if tipo.estados }}">{{ p.fecha.strftime("%d/%m/%Y") }}</span>
+      {% if tipo.estados %}<span><span class="estado e-{{ p.estado }}">{{ tipo.estados[p.estado] }}</span></span>{% endif %}
+    </summary>
+    <div class="detalle">
+      <div>
+        {% if p.lugar %}<p class="pago-info"><strong>Lugar:</strong> {{ p.lugar }}</p>{% endif %}
+        {% if p.texto %}<p class="texto">{{ p.texto }}</p>{% else %}<p class="nota">Sin descripción.</p>{% endif %}
+        {% if tipo.con_responsable %}<p class="pago-info"><strong>Responsable:</strong> {{ p.responsable.nombre if p.responsable else "sin asignar" }}</p>{% endif %}
+        {% if p.fecha_meta %}<p class="pago-info"><strong>Fecha prevista:</strong> {{ p.fecha_meta.strftime("%d/%m/%Y") }}</p>{% endif %}
+        <p class="pago-info">Publicado por {{ p.autor.nombre if p.autor else "—" }} el {{ p.fecha.strftime("%d/%m/%Y") }}.
+          {% if p.actualizada %}Último cambio: {{ p.actualizada.strftime("%d/%m/%Y") }}.{% endif %}</p>
+        {% if p.archivada %}<p class="nota">Archivado.</p>{% endif %}
+      </div>
+      <div>
+        <h4>Historial</h4>
+        <ul class="historial">
+          {% for b in historial_de(sesion, p.id) %}
+            <li><span class="cuando">{{ b.fecha.strftime("%d/%m/%Y") }} · {{ b.integrante.nombre if b.integrante else "—" }}:</span>
+              {{ nombre_accion(b.accion) }}{% if b.accion != "publicar" and b.detalle %} — {{ b.detalle }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% if puede_publicar %}
+        <div class="formulario">
+          {% if p.archivada %}
+            <form {{ htmx("/publicaciones/" ~ p.id ~ "/restaurar") }}>
+              <button type="submit">Volver a mostrar</button>
+            </form>
+          {% else %}
+            {% if tipo.estados %}
+              <h4>Cambiar estado</h4>
+              <form {{ htmx("/publicaciones/" ~ p.id ~ "/estado") }}>
+                <select name="estado" aria-label="Estado nuevo">
+                  {% for clave, nombre in tipo.estados.items() %}
+                    <option value="{{ clave }}" {{ "selected" if clave == p.estado }}>{{ nombre }}</option>
+                  {% endfor %}
+                </select>
+                <label>Nota (opcional)<input type="text" name="nota" maxlength="300" placeholder="Ej.: ya se compró el material"></label>
+                <button type="submit">Guardar estado</button>
+              </form>
+            {% endif %}
+            <details>
+              <summary>Editar</summary>
+              <form {{ htmx("/publicaciones/" ~ p.id ~ "/editar") }}>
+                {{ campos(tipo, p) }}
+                <button type="submit">Guardar cambios</button>
+              </form>
+            </details>
+            <form {{ htmx("/publicaciones/" ~ p.id ~ "/archivar") }}>
+              <button type="submit" class="secundario">Archivar</button>
+            </form>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </details>
+{% endmacro %}
+
 {% block contenido %}
-  <h2>{{ comision }}</h2>
-  <p class="suave">Esta página está en construcción. Sus funciones llegan en los próximos sprints.</p>
+<h2 style="margin-bottom: 0.25rem">{{ comision }}</h2>
+<p class="suave" style="margin-top: 0">
+  {% if comision == "Proyectos" %}Esta página la ven todos los integrantes.
+  {% else %}La ven los miembros de {{ comision }} y la coordinación.{% endif %}
+  {% if not puede_publicar %}Solo los miembros de {{ comision }} y la coordinación publican aquí.{% endif %}
+</p>
+{% if comision == "Asuntos internos" %}
+  <p><a href="/reglamento">📄 Reglamento del colectivo</a> — lo leen todos; Asuntos internos y la coordinación lo actualizan.</p>
+{% endif %}
+
+<div id="tablero">
+  {% if error %}<p class="mensaje error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso %}<p class="mensaje aviso" role="status">{{ aviso }}</p>{% endif %}
+
+  {% for lista in listas %}
+    {% set tipo = lista.tipo %}
+    <section class="lista" id="lista-{{ tipo.clave }}">
+      <h3>{{ tipo.plural }}</h3>
+
+      {% if tipo.estados and lista.vigentes %}
+        <div class="resumen" style="margin-top: 0">
+          {% for clave, nombre in tipo.estados.items() %}
+            {% set cuantos = lista.vigentes | selectattr("estado", "equalto", clave) | list | length %}
+            {% if cuantos %}<div><span>{{ nombre }}</span><strong>{{ cuantos }}</strong></div>{% endif %}
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% if puede_publicar %}
+        <details class="seccion formulario" style="margin-bottom: 0.75rem" {{ "open" if error }}>
+          <summary>Nuevo {{ tipo.singular }}</summary>
+          <form {{ htmx("/comision/" ~ direccion ~ "/publicar") }}>
+            <input type="hidden" name="tipo" value="{{ tipo.clave }}">
+            {{ campos(tipo) }}
+            {% if tipo.estados %}<p class="nota">Empieza como «{{ tipo.estados.values() | first }}»; luego se le cambia el estado.</p>{% endif %}
+            <button type="submit">Publicar</button>
+          </form>
+        </details>
+      {% endif %}
+
+      <div class="tabla-mes">
+        <div class="celdas pub encabezado {{ 'sin-estado' if not tipo.estados }}">
+          <span>Título</span>
+          <span class="opcional">{{ "Responsable" if tipo.estados else "Publicado por" }}</span>
+          <span class="{{ 'opcional' if tipo.estados }}">Fecha</span>
+          {% if tipo.estados %}<span>Estado</span>{% endif %}
+        </div>
+        {% for p in lista.vigentes %}
+          {{ fila(p, tipo) }}
+        {% else %}
+          <p class="nota" style="padding: 0.6rem 0.75rem">Todavía no hay {{ tipo.singular }}s.</p>
+        {% endfor %}
+      </div>
+
+      {% if lista.archivadas %}
+        <details>
+          <summary>Archivados ({{ lista.archivadas | length }})</summary>
+          <div class="tabla-mes">
+            {% for p in lista.archivadas %}{{ fila(p, tipo) }}{% endfor %}
+          </div>
+        </details>
+      {% endif %}
+    </section>
+  {% endfor %}
+</div>
+{% include "_mantener_filas.html" %}
 {% endblock %}

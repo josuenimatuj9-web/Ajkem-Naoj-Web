@@ -11,6 +11,7 @@ from app.autenticacion import Visitante, cerrar_sesion, iniciar_sesion, visitant
 from app.db import obtener_sesion
 from app.modelos import Bitacora, Integrante
 from app.plantillas import pagina
+from app.publicaciones import ultimos_anuncios
 from app.seguridad import cifrar, problema_con_contrasena, verificar
 
 router = APIRouter()
@@ -68,8 +69,12 @@ def salir(request: Request):
 
 
 @router.get("/")
-def inicio(request: Request, visitante: Visitante = Depends(visitante_actual)):
-    return pagina(request, "inicio.html", visitante)
+def inicio(
+    request: Request,
+    visitante: Visitante = Depends(visitante_actual),
+    sesion: Session = Depends(obtener_sesion),
+):
+    return pagina(request, "inicio.html", visitante, anuncios=ultimos_anuncios(sesion))
 
 
 @router.get("/perfil")

@@ -21,7 +21,7 @@ from app.modelos.nucleo import (
     PeriodoCoordinacion,
     Tarifa,
 )
-from app.modelos.proyectos import Publicacion
+from app.modelos.proyectos import Publicacion, Reglamento
 
 __all__ = [
     "Bitacora",
@@ -37,5 +37,6 @@ __all__ = [
     "PeriodoCoordinacion",
     "Publicacion",
     "Recibo",
+    "Reglamento",
     "Tarifa",
 ]
